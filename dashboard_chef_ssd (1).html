@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tableau de bord — Chef SSD</title>
+<style>
+  :root{
+    --vert:#1a5f3f; --vert-fonce:#134a31; --fond:#f6f7f5;
+    --bordure:#ddd; --texte:#222; --erreur:#b3261e; --orange:#b8860b;
+  }
+  *{box-sizing:border-box;}
+  body{font-family:"Segoe UI", Arial, sans-serif; background:var(--fond); margin:0; color:var(--texte);}
+  .app{max-width:760px; margin:0 auto; min-height:100vh; background:white; box-shadow:0 0 12px rgba(0,0,0,.06);}
+  header{background:var(--vert); color:white; padding:16px 20px; position:sticky; top:0; z-index:10;}
+  header h1{margin:0; font-size:17px; font-weight:600;}
+  header .sous-titre{font-size:12px; opacity:.85; margin-top:2px;}
+  .contenu{padding:18px;}
+
+  label{display:block; font-size:13px; color:#555; margin-top:12px; margin-bottom:4px;}
+  input[type=email], input[type=password]{
+    width:100%; padding:12px; font-size:16px; border:1px solid var(--bordure); border-radius:8px;
+  }
+  button{
+    padding:11px 16px; font-size:14px; font-weight:600; background:var(--vert); color:white;
+    border:none; border-radius:8px; cursor:pointer;
+  }
+  button:active{background:var(--vert-fonce);}
+  button.secondaire{background:white; color:var(--vert); border:1px solid var(--vert);}
+  button.danger{background:white; color:var(--erreur); border:1px solid var(--erreur);}
+  button.pleine-largeur{width:100%; margin-top:16px;}
+
+  .statut{font-size:13px; margin-top:10px; font-weight:600;}
+  .ok{color:var(--vert);} .err{color:var(--erreur);}
+
+  .stats-grille{display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:16px;}
+  .stat-carte{background:#f0f3f1; border-radius:10px; padding:12px; text-align:center;}
+  .stat-carte .valeur{font-size:22px; font-weight:700; color:var(--vert-fonce);}
+  .stat-carte .label{font-size:11px; color:#666; margin-top:2px;}
+
+  .carte-classe{
+    border:1px solid var(--bordure); border-radius:10px; padding:14px; margin-top:14px; cursor:pointer;
+  }
+  .carte-classe:active{background:#fafafa;}
+  .carte-classe .titre{font-weight:600; font-size:15px;}
+  .carte-classe .sous-info{font-size:12px; color:#777; margin-top:2px;}
+  .barre-progression{
+    height:8px; background:#eee; border-radius:4px; margin-top:10px; overflow:hidden;
+  }
+  .barre-progression .remplissage{height:100%; background:var(--vert); border-radius:4px;}
+  .pourcentage{font-size:12px; color:#555; margin-top:4px; text-align:right;}
+
+  table{width:100%; border-collapse:collapse; margin-top:12px; font-size:13px;}
+  th, td{border:1px solid var(--bordure); padding:8px; text-align:left;}
+  th{background:#f0f3f1; font-size:12px;}
+  td.centre, th.centre{text-align:center;}
+
+  .lien-retour{
+    font-size:13px; color:var(--vert); text-decoration:underline; cursor:pointer;
+    display:inline-block; margin-bottom:10px;
+  }
+  .badge{font-size:11px; padding:3px 9px; border-radius:10px; font-weight:600;}
+  .badge-complet{background:#e3f2e9; color:var(--vert-fonce);}
+  .badge-partiel{background:#fdf3e3; color:var(--orange);}
+  .badge-vide{background:#f2f2f2; color:#888;}
+  .badge-verrouille{background:#fdecea; color:var(--erreur);}
+
+  #ecranConnexion, #ecranDashboard, #ecranDetailClasse{display:none;}
+  .visible{display:block !important;}
+</style>
+</head>
+<body>
+
+<div class="app">
+  <header>
+    <h1>🏫 Tableau de bord — Chef SSD</h1>
+    <div class="sous-titre">ENIEGB Ebolowa</div>
+  </header>
+
+  <div class="contenu">
+
+    <!-- ÉCRAN CONNEXION -->
+    <div id="ecranConnexion" class="visible">
+      <label>Adresse email</label>
+      <input type="email" id="champEmail" placeholder="ton.email@exemple.com" autocomplete="username">
+      <label>Mot de passe</label>
+      <input type="password" id="champMotDePasse" placeholder="••••••••" autocomplete="current-password">
+      <button class="pleine-largeur" onclick="seConnecter()">Se connecter</button>
+      <div id="statutConnexion" class="statut"></div>
+    </div>
+
+    <!-- ÉCRAN DASHBOARD -->
+    <div id="ecranDashboard">
+      <div id="bienvenue" style="font-size:13px;color:#555;"></div>
+      <div class="stats-grille">
+        <div class="stat-carte"><div class="valeur" id="statClasses">—</div><div class="label">Classes</div></div>
+        <div class="stat-carte"><div class="valeur" id="statEleves">—</div><div class="label">Élèves</div></div>
+        <div class="stat-carte"><div class="valeur" id="statEnseignants">—</div><div class="label">Enseignants</div></div>
+      </div>
+      <label style="margin-top:20px;">Classes — progression des saisies</label>
+      <div id="listeClasses"></div>
+      <button class="secondaire pleine-largeur" onclick="deconnecter()">Se déconnecter</button>
+      <div id="statutDashboard" class="statut"></div>
+    </div>
+
+    <!-- ÉCRAN DÉTAIL CLASSE -->
+    <div id="ecranDetailClasse">
+      <span class="lien-retour" onclick="retourDashboard()">← Retour au tableau de bord</span>
+      <div id="titreClasse" style="font-size:16px;font-weight:600;"></div>
+      <div id="statutDetail" class="statut"></div>
+      <table>
+        <thead>
+          <tr>
+            <th>Discipline</th>
+            <th class="centre">Notes saisies</th>
+            <th class="centre">Statut</th>
+            <th class="centre">Action</th>
+          </tr>
+        </thead>
+        <tbody id="corpsTableauDiscipline"></tbody>
+      </table>
+    </div>
+
+  </div>
+</div>
+
+<script>
+const SUPABASE_URL = "https://kagomgvojrzfqeeuvrrd.supabase.co";
+const SUPABASE_KEY = "sb_publishable_IFZsUMWgmZsUt6nEHfabdg_kh9ip7gh";
+
+let accessToken = null;
+let refreshToken = null;
+let monProfil = null;
+let classesEtab = [];
+let classeCourante = null;
+
+function afficherEcran(id){
+  ['ecranConnexion','ecranDashboard','ecranDetailClasse'].forEach(e => {
+    document.getElementById(e).classList.remove('visible');
+  });
+  document.getElementById(id).classList.add('visible');
+}
+
+async function appelSupabase(chemin, options = {}, dejaReessaye = false){
+  const res = await fetch(`${SUPABASE_URL}${chemin}`, {
+    ...options,
+    headers: {
+      "apikey": SUPABASE_KEY,
+      "Authorization": "Bearer " + accessToken,
+      "Content-Type": "application/json",
+      ...(options.headers || {})
+    }
+  });
+  const texte = await res.text();
+  const data = texte ? JSON.parse(texte) : null;
+
+  if (!res.ok) {
+    const message = data?.message || data?.error_description || "Erreur inconnue";
+    const sessionExpiree = /jwt expired|invalid jwt|jwt is expired/i.test(message) || res.status === 401;
+    if (sessionExpiree && !dejaReessaye && refreshToken) {
+      const succes = await rafraichirToken();
+      if (succes) return appelSupabase(chemin, options, true);
+    }
+    throw new Error(message);
+  }
+  return data;
+}
+
+async function rafraichirToken(){
+  try {
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
+      method: "POST",
+      headers: { "apikey": SUPABASE_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify({ refresh_token: refreshToken })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.access_token) return false;
+    accessToken = data.access_token;
+    refreshToken = data.refresh_token;
+    planifierRafraichissement(data.expires_in);
+    return true;
+  } catch (e) { return false; }
+}
+
+let minuteurRafraichissement = null;
+function planifierRafraichissement(expiresIn){
+  if (minuteurRafraichissement) clearTimeout(minuteurRafraichissement);
+  const delai = Math.max((expiresIn - 120) * 1000, 10000);
+  minuteurRafraichissement = setTimeout(() => { rafraichirToken(); }, delai);
+}
+
+async function seConnecter(){
+  const email = document.getElementById('champEmail').value.trim();
+  const password = document.getElementById('champMotDePasse').value;
+  const statutEl = document.getElementById('statutConnexion');
+  statutEl.textContent = "Connexion...";
+  statutEl.className = "statut";
+
+  try {
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+      method: "POST",
+      headers: { "apikey": SUPABASE_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.access_token) {
+      statutEl.textContent = "❌ " + (data.error_description || "Email ou mot de passe incorrect");
+      statutEl.className = "statut err";
+      return;
+    }
+    accessToken = data.access_token;
+    refreshToken = data.refresh_token;
+    planifierRafraichissement(data.expires_in);
+
+    const profils = await appelSupabase(`/rest/v1/rpc/mon_profil`, { method: "POST", body: "{}" });
+    monProfil = Array.isArray(profils) ? profils[0] : profils;
+
+    if (monProfil.role !== 'chef_ssd') {
+      statutEl.textContent = "❌ Ce compte n'a pas le rôle Chef SSD.";
+      statutEl.className = "statut err";
+      return;
+    }
+
+    document.getElementById('bienvenue').textContent = `Connecté : ${data.user.email}`;
+    await chargerDashboard();
+    afficherEcran('ecranDashboard');
+  } catch (e) {
+    statutEl.textContent = "❌ Erreur : " + e.message;
+    statutEl.className = "statut err";
+  }
+}
+
+function deconnecter(){
+  accessToken = null; refreshToken = null; monProfil = null; classesEtab = []; classeCourante = null;
+  if (minuteurRafraichissement) clearTimeout(minuteurRafraichissement);
+  document.getElementById('champMotDePasse').value = "";
+  document.getElementById('statutConnexion').textContent = "";
+  afficherEcran('ecranConnexion');
+}
+
+function retourDashboard(){
+  afficherEcran('ecranDashboard');
+}
+
+async function chargerDashboard(){
+  const statutEl = document.getElementById('statutDashboard');
+  statutEl.textContent = "Chargement...";
+  statutEl.className = "statut";
+
+  try {
+    // Toutes les requêtes ci-dessous sont filtrées automatiquement par les policies RLS
+    // à l'établissement du Chef SSD connecté.
+    classesEtab = await appelSupabase(`/rest/v1/classe?select=id,nom,annee_scolaire`);
+    const eleves = await appelSupabase(`/rest/v1/eleve?select=id,classe_id`);
+    const enseignants = await appelSupabase(`/rest/v1/utilisateur?select=id&role=eq.enseignant`);
+    const affectations = await appelSupabase(`/rest/v1/affectation_enseignant?select=id,classe_id,discipline_id,discipline:discipline_id(nom_fr)`);
+    const notes = await appelSupabase(`/rest/v1/note?select=id,eleve_id,discipline_id,verrouillee`);
+
+    document.getElementById('statClasses').textContent = classesEtab.length;
+    document.getElementById('statEleves').textContent = eleves.length;
+    document.getElementById('statEnseignants').textContent = enseignants.length;
+
+    const listeEl = document.getElementById('listeClasses');
+    listeEl.innerHTML = "";
+
+    classesEtab.forEach(classe => {
+      const elevesClasse = eleves.filter(e => e.classe_id === classe.id);
+      const affectationsClasse = affectations.filter(a => a.classe_id === classe.id);
+      const disciplinesUniques = [...new Set(affectationsClasse.map(a => a.discipline_id))];
+      const attendu = elevesClasse.length * disciplinesUniques.length;
+      const elevesIds = elevesClasse.map(e => e.id);
+      const notesClasse = notes.filter(n => elevesIds.includes(n.eleve_id) && disciplinesUniques.includes(n.discipline_id));
+      const pourcentage = attendu > 0 ? Math.round((notesClasse.length / attendu) * 100) : 0;
+
+      const div = document.createElement('div');
+      div.className = "carte-classe";
+      div.onclick = () => ouvrirDetailClasse(classe, elevesClasse, affectationsClasse, notes);
+      div.innerHTML = `
+        <div class="titre">${classe.nom} <span style="font-weight:400;color:#888;font-size:12px;">(${classe.annee_scolaire})</span></div>
+        <div class="sous-info">${elevesClasse.length} élève(s) · ${disciplinesUniques.length} matière(s)</div>
+        <div class="barre-progression"><div class="remplissage" style="width:${pourcentage}%;"></div></div>
+        <div class="pourcentage">${notesClasse.length} / ${attendu} notes saisies (${pourcentage}%)</div>
+      `;
+      listeEl.appendChild(div);
+    });
+
+    statutEl.textContent = "";
+  } catch (e) {
+    statutEl.textContent = "❌ Erreur : " + e.message;
+    statutEl.className = "statut err";
+  }
+}
+
+function ouvrirDetailClasse(classe, elevesClasse, affectationsClasse, toutesLesNotes){
+  classeCourante = { classe, elevesClasse, affectationsClasse };
+  document.getElementById('titreClasse').textContent = `${classe.nom} — détail par matière`;
+  const corps = document.getElementById('corpsTableauDiscipline');
+  corps.innerHTML = "";
+
+  const parDiscipline = {};
+  affectationsClasse.forEach(a => {
+    if (!parDiscipline[a.discipline_id]) {
+      parDiscipline[a.discipline_id] = { nom: a.discipline?.nom_fr || `Discipline ${a.discipline_id}`, discipline_id: a.discipline_id };
+    }
+  });
+
+  const elevesIds = elevesClasse.map(e => e.id);
+
+  Object.values(parDiscipline).forEach(d => {
+    const notesDiscipline = toutesLesNotes.filter(n => elevesIds.includes(n.eleve_id) && n.discipline_id === d.discipline_id);
+    const total = elevesClasse.length;
+    const saisies = notesDiscipline.length;
+    const toutesVerrouillees = saisies > 0 && notesDiscipline.every(n => n.verrouillee);
+
+    let badge, texteBadge;
+    if (toutesVerrouillees) { badge = "badge-verrouille"; texteBadge = "Verrouillée"; }
+    else if (saisies === 0) { badge = "badge-vide"; texteBadge = "Vide"; }
+    else if (saisies === total) { badge = "badge-complet"; texteBadge = "Complet"; }
+    else { badge = "badge-partiel"; texteBadge = "Partiel"; }
+
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${d.nom}</td>
+      <td class="centre">${saisies} / ${total}</td>
+      <td class="centre"><span class="badge ${badge}">${texteBadge}</span></td>
+      <td class="centre">
+        <button class="${toutesVerrouillees ? 'secondaire' : 'danger'}" style="font-size:11px;padding:6px 10px;"
+                onclick="basculerVerrouillage(${d.discipline_id}, ${!toutesVerrouillees})"
+                ${saisies === 0 ? 'disabled' : ''}>
+          ${toutesVerrouillees ? 'Déverrouiller' : 'Verrouiller'}
+        </button>
+      </td>
+    `;
+    corps.appendChild(tr);
+  });
+
+  afficherEcran('ecranDetailClasse');
+}
+
+async function basculerVerrouillage(disciplineId, nouvelEtat){
+  const statutEl = document.getElementById('statutDetail');
+  statutEl.textContent = nouvelEtat ? "Verrouillage en cours..." : "Déverrouillage en cours...";
+  statutEl.className = "statut";
+
+  try {
+    const elevesIds = classeCourante.elevesClasse.map(e => e.id);
+    await appelSupabase(
+      `/rest/v1/note?discipline_id=eq.${disciplineId}&eleve_id=in.(${elevesIds.join(',')})`,
+      { method: "PATCH", body: JSON.stringify({ verrouillee: nouvelEtat }) }
+    );
+    statutEl.textContent = "✅ " + (nouvelEtat ? "Notes verrouillées" : "Notes déverrouillées");
+    statutEl.className = "statut ok";
+    await chargerDashboard();
+    ouvrirDetailClasse(
+      classeCourante.classe,
+      classeCourante.elevesClasse,
+      classeCourante.affectationsClasse,
+      await appelSupabase(`/rest/v1/note?select=id,eleve_id,discipline_id,verrouillee`)
+    );
+  } catch (e) {
+    statutEl.textContent = "❌ Erreur : " + e.message;
+    statutEl.className = "statut err";
+  }
+}
+</script>
+
+</body>
+</html>

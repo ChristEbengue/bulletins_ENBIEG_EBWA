@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gestion des données — Chef SSD</title>
+<style>
+  :root{--vert:#1a5f3f; --vert-fonce:#134a31; --fond:#f6f7f5; --bordure:#ddd; --texte:#222; --erreur:#b3261e;}
+  *{box-sizing:border-box;}
+  body{font-family:"Segoe UI", Arial, sans-serif; background:var(--fond); margin:0; color:var(--texte);}
+  .app{max-width:760px; margin:0 auto; min-height:100vh; background:white; box-shadow:0 0 12px rgba(0,0,0,.06);}
+  header{background:var(--vert); color:white; padding:16px 20px; position:sticky; top:0; z-index:10;}
+  header h1{margin:0; font-size:16px; font-weight:600;}
+  .contenu{padding:18px;}
+
+  label{display:block; font-size:13px; color:#555; margin-top:12px; margin-bottom:4px;}
+  input, select{width:100%; padding:10px; font-size:15px; border:1px solid var(--bordure); border-radius:8px;}
+  button{padding:11px 16px; font-size:14px; font-weight:600; background:var(--vert); color:white; border:none; border-radius:8px; cursor:pointer;}
+  button.secondaire{background:white; color:var(--vert); border:1px solid var(--vert);}
+  button.pleine-largeur{width:100%; margin-top:14px;}
+  .statut{font-size:13px; margin-top:10px; font-weight:600;}
+  .ok{color:var(--vert);} .err{color:var(--erreur);}
+
+  .onglets{display:flex; gap:4px; overflow-x:auto; margin-bottom:14px; border-bottom:1px solid var(--bordure);}
+  .onglet{padding:9px 12px; font-size:12.5px; white-space:nowrap; cursor:pointer; color:#777; border-bottom:2px solid transparent;}
+  .onglet.actif{color:var(--vert-fonce); font-weight:600; border-bottom-color:var(--vert);}
+
+  table{width:100%; border-collapse:collapse; margin-top:14px; font-size:12.5px;}
+  th, td{border:1px solid var(--bordure); padding:7px; text-align:left;}
+  th{background:#f0f3f1;}
+
+  .bloc-form{background:#f9faf9; border:1px solid var(--bordure); border-radius:10px; padding:14px;}
+  .bloc-import{background:#eef4f0; border:1px dashed var(--vert); border-radius:10px; padding:14px; margin-top:14px;}
+  .bloc-import h4{margin:0 0 6px 0; font-size:13px; color:var(--vert-fonce);}
+  .bloc-import p{font-size:11.5px; color:#666; margin:2px 0 8px 0;}
+  .apercu-lignes{max-height:180px; overflow-y:auto; margin-top:8px; font-size:11.5px;}
+  .apercu-lignes table{margin-top:0;}
+  .ligne-valide{color:#1a5f3f;}
+  .ligne-invalide{color:#b3261e;}
+  .vue{display:none;} .vue.active{display:block;}
+  #ecranConnexion, #ecranApp{display:none;} .visible{display:block !important;}
+</style>
+</head>
+<body>
+
+<div class="app">
+  <header><h1>⚙️ Gestion des données — ENIEGB</h1></header>
+  <div class="contenu">
+
+    <div id="ecranConnexion" class="visible">
+      <label>Adresse email</label>
+      <input type="email" id="champEmail" autocomplete="username">
+      <label>Mot de passe</label>
+      <input type="password" id="champMotDePasse" autocomplete="current-password">
+      <button class="pleine-largeur" onclick="seConnecter()">Se connecter</button>
+      <div id="statutConnexion" class="statut"></div>
+    </div>
+
+    <div id="ecranApp">
+      <div class="onglets">
+        <div class="onglet actif" data-vue="filieres" onclick="changerOnglet('filieres')">Filières</div>
+        <div class="onglet" data-vue="classes" onclick="changerOnglet('classes')">Classes</div>
+        <div class="onglet" data-vue="disciplines" onclick="changerOnglet('disciplines')">Disciplines</div>
+        <div class="onglet" data-vue="eleves" onclick="changerOnglet('eleves')">Élèves</div>
+        <div class="onglet" data-vue="enseignants" onclick="changerOnglet('enseignants')">Enseignants</div>
+        <div class="onglet" data-vue="affectations" onclick="changerOnglet('affectations')">Affectations</div>
+      </div>
+
+      <!-- FILIÈRES -->
+      <div class="vue active" id="vue-filieres">
+        <div class="bloc-form">
+          <label>Nom de la filière</label>
+          <input type="text" id="filiereNom" placeholder="ex: Bilingue">
+          <button class="pleine-largeur" onclick="ajouterFiliere()">Ajouter</button>
+        </div>
+        <div class="bloc-import">
+          <h4>📥 Import Excel</h4>
+          <p>Colonne attendue : <code>nom</code></p>
+          <button class="secondaire" onclick="telechargerModele('filieres')" style="width:auto;margin-bottom:8px;">⬇️ Télécharger le modèle</button>
+          <input type="file" id="fichier-filieres" accept=".xlsx,.xls" onchange="apercuImport('filieres', this)">
+          <div id="apercu-filieres"></div>
+        </div>
+        <div id="statut-filieres" class="statut"></div>
+        <table><thead><tr><th>Nom</th></tr></thead><tbody id="liste-filieres"></tbody></table>
+      </div>
+
+      <!-- CLASSES -->
+      <div class="vue" id="vue-classes">
+        <div class="bloc-form">
+          <label>Nom de la classe</label>
+          <input type="text" id="classeNom" placeholder="ex: Bilingue 2">
+          <label>Filière</label>
+          <select id="classeFiliere"></select>
+          <label>Année scolaire</label>
+          <input type="text" id="classeAnnee" placeholder="ex: 2025/2026">
+          <button class="pleine-largeur" onclick="ajouterClasse()">Ajouter</button>
+        </div>
+        <div class="bloc-import">
+          <h4>📥 Import Excel</h4>
+          <p>Colonnes attendues : <code>nom</code>, <code>filiere</code> (nom exact déjà créé), <code>annee_scolaire</code></p>
+          <button class="secondaire" onclick="telechargerModele('classes')" style="width:auto;margin-bottom:8px;">⬇️ Télécharger le modèle</button>
+          <input type="file" id="fichier-classes" accept=".xlsx,.xls" onchange="apercuImport('classes', this)">
+          <div id="apercu-classes"></div>
+        </div>
+        <div id="statut-classes" class="statut"></div>
+        <table><thead><tr><th>Nom</th><th>Année</th></tr></thead><tbody id="liste-classes"></tbody></table>
+      </div>
+
+      <!-- DISCIPLINES -->
+      <div class="vue" id="vue-disciplines">
+        <div class="bloc-form">
+          <label>Nom (français)</label>
+          <input type="text" id="discNomFr" placeholder="ex: Didactique du Français">
+          <label>Nom (anglais)</label>
+          <input type="text" id="discNomEn" placeholder="ex: Didactics of French">
+          <label>Filière</label>
+          <select id="discFiliere"></select>
+          <button class="pleine-largeur" onclick="ajouterDiscipline()">Ajouter</button>
+        </div>
+        <div class="bloc-import">
+          <h4>📥 Import Excel</h4>
+          <p>Colonnes attendues : <code>nom_fr</code>, <code>nom_en</code>, <code>filiere</code> (nom exact déjà créé)</p>
+          <button class="secondaire" onclick="telechargerModele('disciplines')" style="width:auto;margin-bottom:8px;">⬇️ Télécharger le modèle</button>
+          <input type="file" id="fichier-disciplines" accept=".xlsx,.xls" onchange="apercuImport('disciplines', this)">
+          <div id="apercu-disciplines"></div>
+        </div>
+        <div id="statut-disciplines" class="statut"></div>
+        <table><thead><tr><th>Nom (FR)</th><th>Nom (EN)</th></tr></thead><tbody id="liste-disciplines"></tbody></table>
+      </div>
+
+      <!-- ÉLÈVES -->
+      <div class="vue" id="vue-eleves">
+        <div class="bloc-form">
+          <label>Nom complet</label>
+          <input type="text" id="eleveNom" placeholder="ex: NGONO Marie">
+          <label>Matricule</label>
+          <input type="text" id="eleveMatricule" placeholder="ex: MAT-2026-014">
+          <label>Classe</label>
+          <select id="eleveClasse"></select>
+          <label>Genre</label>
+          <select id="eleveGenre"><option value="F">F</option><option value="M">M</option></select>
+          <button class="pleine-largeur" onclick="ajouterEleve()">Ajouter</button>
+        </div>
+        <div class="bloc-import">
+          <h4>📥 Import Excel</h4>
+          <p>Colonnes attendues : <code>nom_complet</code>, <code>matricule</code>, <code>classe</code> (nom exact déjà créée), <code>genre</code> (F/M)</p>
+          <button class="secondaire" onclick="telechargerModele('eleves')" style="width:auto;margin-bottom:8px;">⬇️ Télécharger le modèle</button>
+          <input type="file" id="fichier-eleves" accept=".xlsx,.xls" onchange="apercuImport('eleves', this)">
+          <div id="apercu-eleves"></div>
+        </div>
+        <div id="statut-eleves" class="statut"></div>
+        <table><thead><tr><th>Nom</th><th>Matricule</th></tr></thead><tbody id="liste-eleves"></tbody></table>
+      </div>
+
+      <!-- ENSEIGNANTS -->
+      <div class="vue" id="vue-enseignants">
+        <div class="bloc-form">
+          <label>Nom complet</label>
+          <input type="text" id="ensNom" placeholder="ex: MBALLA Jean">
+          <label>Email</label>
+          <input type="email" id="ensEmail" placeholder="email de connexion">
+          <label>Mot de passe initial</label>
+          <input type="text" id="ensMotDePasse" placeholder="mot de passe temporaire">
+          <button class="pleine-largeur" onclick="ajouterEnseignant()">Créer le compte</button>
+        </div>
+        <div class="bloc-import">
+          <h4>📥 Import Excel</h4>
+          <p>Colonnes attendues : <code>nom_complet</code>, <code>email</code>, <code>mot_de_passe</code></p>
+          <button class="secondaire" onclick="telechargerModele('enseignants')" style="width:auto;margin-bottom:8px;">⬇️ Télécharger le modèle</button>
+          <input type="file" id="fichier-enseignants" accept=".xlsx,.xls" onchange="apercuImport('enseignants', this)">
+          <div id="apercu-enseignants"></div>
+        </div>
+        <div id="statut-enseignants" class="statut"></div>
+        <table><thead><tr><th>Nom</th><th>Email</th></tr></thead><tbody id="liste-enseignants"></tbody></table>
+      </div>
+
+      <!-- AFFECTATIONS -->
+      <div class="vue" id="vue-affectations">
+        <div class="bloc-form">
+          <label>Enseignant</label>
+          <select id="affEnseignant"></select>
+          <label>Classe</label>
+          <select id="affClasse"></select>
+          <label>Discipline</label>
+          <select id="affDiscipline"></select>
+          <label>Coefficient</label>
+          <input type="number" id="affCoef" min="1" step="1" value="1">
+          <button class="pleine-largeur" onclick="ajouterAffectation()">Affecter</button>
+        </div>
+        <div id="statut-affectations" class="statut"></div>
+        <table><thead><tr><th>Enseignant</th><th>Classe</th><th>Discipline</th><th>Coef</th></tr></thead><tbody id="liste-affectations"></tbody></table>
+      </div>
+
+      <button class="secondaire pleine-largeur" onclick="deconnecter()" style="margin-top:24px;">Se déconnecter</button>
+    </div>
+
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+const SUPABASE_URL = "https://kagomgvojrzfqeeuvrrd.supabase.co";
+const SUPABASE_KEY = "sb_publishable_IFZsUMWgmZsUt6nEHfabdg_kh9ip7gh";
+let accessToken = null, refreshToken = null, monProfil = null;
+
+async function appelSupabase(chemin, options = {}, dejaReessaye = false){
+  const res = await fetch(`${SUPABASE_URL}${chemin}`, {
+    ...options,
+    headers: { "apikey": SUPABASE_KEY, "Authorization": "Bearer " + accessToken, "Content-Type": "application/json", ...(options.headers||{}) }
+  });
+  const texte = await res.text();
+  const data = texte ? JSON.parse(texte) : null;
+
+  if (!res.ok) {
+    const message = data?.message || data?.error_description || data?.msg || "Erreur inconnue";
+    const sessionExpiree = /jwt expired|invalid jwt|jwt is expired/i.test(message) || res.status === 401;
+    if (sessionExpiree && !dejaReessaye && refreshToken) {
+      const succes = await rafraichirToken();
+      if (succes) return appelSupabase(chemin, options, true);
+    }
+    throw new Error(message);
+  }
+  return data;
+}
+
+async function rafraichirToken(){
+  try {
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
+      method: "POST",
+      headers: { "apikey": SUPABASE_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify({ refresh_token: refreshToken })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.access_token) return false;
+    accessToken = data.access_token;
+    refreshToken = data.refresh_token;
+    planifierRafraichissement(data.expires_in);
+    return true;
+  } catch (e) { return false; }
+}
+
+let minuteurRafraichissement = null;
+function planifierRafraichissement(expiresIn){
+  if (minuteurRafraichissement) clearTimeout(minuteurRafraichissement);
+  // Rafraîchit 2 minutes avant l'expiration réelle
+  const delai = Math.max((expiresIn - 120) * 1000, 10000);
+  minuteurRafraichissement = setTimeout(() => { rafraichirToken(); }, delai);
+}
+
+async function seConnecter(){
+  const email = document.getElementById('champEmail').value.trim();
+  const password = document.getElementById('champMotDePasse').value;
+  const statutEl = document.getElementById('statutConnexion');
+  statutEl.textContent = "Connexion..."; statutEl.className = "statut";
+  try {
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+      method:"POST", headers:{ "apikey":SUPABASE_KEY, "Content-Type":"application/json" },
+      body: JSON.stringify({ email, password })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.access_token) {
+      statutEl.textContent = "❌ " + (data.error_description || "Identifiants invalides");
+      statutEl.className = "statut err"; return;
+    }
+    accessToken = data.access_token;
+    refreshToken = data.refresh_token;
+    planifierRafraichissement(data.expires_in);
+    const profils = await appelSupabase(`/rest/v1/rpc/mon_profil`, { method:"POST", body:"{}" });
+    monProfil = Array.isArray(profils) ? profils[0] : profils;
+    if (monProfil.role !== 'chef_ssd') {
+      statutEl.textContent = "❌ Réservé au Chef SSD."; statutEl.className = "statut err"; return;
+    }
+    document.getElementById('ecranConnexion').classList.remove('visible');
+    document.getElementById('ecranApp').classList.add('visible');
+    await toutCharger();
+  } catch (e) {
+    statutEl.textContent = "❌ " + e.message; statutEl.className = "statut err";
+  }
+}
+
+function deconnecter(){
+  accessToken = null; refreshToken = null; monProfil = null;
+  if (minuteurRafraichissement) clearTimeout(minuteurRafraichissement);
+  document.getElementById('ecranApp').classList.remove('visible');
+  document.getElementById('ecranConnexion').classList.add('visible');
+}
+
+function changerOnglet(vue){
+  document.querySelectorAll('.onglet').forEach(o => o.classList.toggle('actif', o.dataset.vue === vue));
+  document.querySelectorAll('.vue').forEach(v => v.classList.remove('active'));
+  document.getElementById('vue-' + vue).classList.add('active');
+}
+
+let cacheFilieres=[], cacheClasses=[], cacheDisciplines=[], cacheEleves=[], cacheEnseignants=[], cacheAffectations=[];
+
+async function toutCharger(){
+  await Promise.all([chargerFilieres(), chargerClasses(), chargerDisciplines(), chargerEleves(), chargerEnseignants(), chargerAffectations()]);
+}
+
+function remplirSelect(select, items, texteFn, valeurFn){
+  select.innerHTML = "";
+  items.forEach(item => {
+    const opt = document.createElement('option');
+    opt.value = valeurFn(item);
+    opt.textContent = texteFn(item);
+    select.appendChild(opt);
+  });
+}
+
+async function chargerFilieres(){
+  cacheFilieres = await appelSupabase(`/rest/v1/filiere?select=id,nom&order=nom.asc`);
+  document.getElementById('liste-filieres').innerHTML = cacheFilieres.map(f => `<tr><td>${f.nom}</td></tr>`).join('');
+  remplirSelect(document.getElementById('classeFiliere'), cacheFilieres, f=>f.nom, f=>f.id);
+  remplirSelect(document.getElementById('discFiliere'), cacheFilieres, f=>f.nom, f=>f.id);
+}
+
+async function ajouterFiliere(){
+  const nom = document.getElementById('filiereNom').value.trim();
+  const statutEl = document.getElementById('statut-filieres');
+  if (!nom) { statutEl.textContent = "⚠️ Nom requis"; statutEl.className = "statut err"; return; }
+  try {
+    await appelSupabase(`/rest/v1/filiere`, { method:"POST", body: JSON.stringify({ nom, etablissement_id: monProfil.etablissement_id }) });
+    document.getElementById('filiereNom').value = "";
+    statutEl.textContent = "✅ Ajoutée"; statutEl.className = "statut ok";
+    await chargerFilieres();
+  } catch(e) { statutEl.textContent = "❌ " + e.message; statutEl.className = "statut err"; }
+}
+
+async function chargerClasses(){
+  cacheClasses = await appelSupabase(`/rest/v1/classe?select=id,nom,annee_scolaire&order=nom.asc`);
+  document.getElementById('liste-classes').innerHTML = cacheClasses.map(c => `<tr><td>${c.nom}</td><td>${c.annee_scolaire}</td></tr>`).join('');
+  remplirSelect(document.getElementById('eleveClasse'), cacheClasses, c=>c.nom, c=>c.id);
+  remplirSelect(document.getElementById('affClasse'), cacheClasses, c=>c.nom, c=>c.id);
+}
+
+async function ajouterClasse(){
+  const nom = document.getElementById('classeNom').value.trim();
+  const filiere_id = document.getElementById('classeFiliere').value;
+  const annee_scolaire = document.getElementById('classeAnnee').value.trim();
+  const statutEl = document.getElementById('statut-classes');
+  if (!nom || !filiere_id || !annee_scolaire) { statutEl.textContent = "⚠️ Tous les champs sont requis"; statutEl.className = "statut err"; return; }
+  try {
+    await appelSupabase(`/rest/v1/classe`, { method:"POST", body: JSON.stringify({ nom, filiere_id: parseInt(filiere_id), annee_scolaire, etablissement_id: monProfil.etablissement_id }) });
+    document.getElementById('classeNom').value = ""; document.getElementById('classeAnnee').value = "";
+    statutEl.textContent = "✅ Ajoutée"; statutEl.className = "statut ok";
+    await chargerClasses();
+  } catch(e) { statutEl.textContent = "❌ " + e.message; statutEl.className = "statut err"; }
+}
+
+async function chargerDisciplines(){
+  cacheDisciplines = await appelSupabase(`/rest/v1/discipline?select=id,nom_fr,nom_en&order=nom_fr.asc`);
+  document.getElementById('liste-disciplines').innerHTML = cacheDisciplines.map(d => `<tr><td>${d.nom_fr}</td><td>${d.nom_en||''}</td></tr>`).join('');
+  remplirSelect(document.getElementById('affDiscipline'), cacheDisciplines, d=>d.nom_fr, d=>d.id);
+}
+
+async function ajouterDiscipline(){
+  const nom_fr = document.getElementById('discNomFr').value.trim();
+  const nom_en = document.getElementById('discNomEn').value.trim();
+  const filiere_id = document.getElementById('discFiliere').value;
+  const statutEl = document.getElementById('statut-disciplines');
+  if (!nom_fr || !filiere_id) { statutEl.textContent = "⚠️ Nom et filière requis"; statutEl.className = "statut err"; return; }
+  try {
+    await appelSupabase(`/rest/v1/discipline`, { method:"POST", body: JSON.stringify({ nom_fr, nom_en, filiere_id: parseInt(filiere_id), etablissement_id: monProfil.etablissement_id }) });
+    document.getElementById('discNomFr').value = ""; document.getElementById('discNomEn').value = "";
+    statutEl.textContent = "✅ Ajoutée"; statutEl.className = "statut ok";
+    await chargerDisciplines();
+  } catch(e) { statutEl.textContent = "❌ " + e.message; statutEl.className = "statut err"; }
+}
+
+async function chargerEleves(){
+  cacheEleves = await appelSupabase(`/rest/v1/eleve?select=id,nom_complet,matricule&order=nom_complet.asc`);
+  document.getElementById('liste-eleves').innerHTML = cacheEleves.map(e => `<tr><td>${e.nom_complet}</td><td>${e.matricule||''}</td></tr>`).join('');
+}
+
+async function ajouterEleve(){
+  const nom_complet = document.getElementById('eleveNom').value.trim();
+  const matricule = document.getElementById('eleveMatricule').value.trim();
+  const classe_id = document.getElementById('eleveClasse').value;
+  const genre = document.getElementById('eleveGenre').value;
+  const statutEl = document.getElementById('statut-eleves');
+  if (!nom_complet || !matricule || !classe_id) { statutEl.textContent = "⚠️ Champs requis manquants"; statutEl.className = "statut err"; return; }
+  try {
+    await appelSupabase(`/rest/v1/eleve`, { method:"POST", body: JSON.stringify({ nom_complet, matricule, classe_id: parseInt(classe_id), genre, etablissement_id: monProfil.etablissement_id }) });
+    document.getElementById('eleveNom').value = ""; document.getElementById('eleveMatricule').value = "";
+    statutEl.textContent = "✅ Ajouté"; statutEl.className = "statut ok";
+    await chargerEleves();
+  } catch(e) { statutEl.textContent = "❌ " + e.message; statutEl.className = "statut err"; }
+}
+
+async function chargerEnseignants(){
+  cacheEnseignants = await appelSupabase(`/rest/v1/utilisateur?select=id,nom_complet,email&role=eq.enseignant&order=nom_complet.asc`);
+  document.getElementById('liste-enseignants').innerHTML = cacheEnseignants.map(e => `<tr><td>${e.nom_complet}</td><td>${e.email}</td></tr>`).join('');
+  remplirSelect(document.getElementById('affEnseignant'), cacheEnseignants, e=>e.nom_complet, e=>e.id);
+}
+
+async function ajouterEnseignant(){
+  const nom_complet = document.getElementById('ensNom').value.trim();
+  const email = document.getElementById('ensEmail').value.trim();
+  const password = document.getElementById('ensMotDePasse').value;
+  const statutEl = document.getElementById('statut-enseignants');
+  if (!nom_complet || !email || !password) { statutEl.textContent = "⚠️ Champs requis manquants"; statutEl.className = "statut err"; return; }
+  statutEl.textContent = "Création du compte..."; statutEl.className = "statut";
+  try {
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/signup`, {
+      method: "POST",
+      headers: { "apikey": SUPABASE_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email, password,
+        data: { nom_complet, role: "enseignant", etablissement_id: monProfil.etablissement_id }
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.msg || data.error_description || "Erreur lors de la création");
+    document.getElementById('ensNom').value = ""; document.getElementById('ensEmail').value = ""; document.getElementById('ensMotDePasse').value = "";
+    statutEl.textContent = "✅ Compte créé — communique-lui son email et son mot de passe";
+    statutEl.className = "statut ok";
+    await chargerEnseignants();
+  } catch(e) { statutEl.textContent = "❌ " + e.message; statutEl.className = "statut err"; }
+}
+
+async function chargerAffectations(){
+  cacheAffectations = await appelSupabase(`/rest/v1/affectation_enseignant?select=id,coefficient,enseignant:enseignant_id(nom_complet),classe:classe_id(nom),discipline:discipline_id(nom_fr)`);
+  document.getElementById('liste-affectations').innerHTML = cacheAffectations.map(a =>
+    `<tr><td>${a.enseignant?.nom_complet||'?'}</td><td>${a.classe?.nom||'?'}</td><td>${a.discipline?.nom_fr||'?'}</td><td>${a.coefficient}</td></tr>`
+  ).join('');
+}
+
+async function ajouterAffectation(){
+  const enseignant_id = document.getElementById('affEnseignant').value;
+  const classe_id = document.getElementById('affClasse').value;
+  const discipline_id = document.getElementById('affDiscipline').value;
+  const coefficient = document.getElementById('affCoef').value;
+  const statutEl = document.getElementById('statut-affectations');
+  if (!enseignant_id || !classe_id || !discipline_id || !coefficient) { statutEl.textContent = "⚠️ Tous les champs sont requis"; statutEl.className = "statut err"; return; }
+  try {
+    await appelSupabase(`/rest/v1/affectation_enseignant`, { method:"POST", body: JSON.stringify({
+      enseignant_id: parseInt(enseignant_id), classe_id: parseInt(classe_id), discipline_id: parseInt(discipline_id), coefficient: parseFloat(coefficient)
+    })});
+    statutEl.textContent = "✅ Affectation créée"; statutEl.className = "statut ok";
+    await chargerAffectations();
+  } catch(e) { statutEl.textContent = "❌ " + e.message; statutEl.className = "statut err"; }
+}
+
+// ===================== MODÈLES EXCEL TÉLÉCHARGEABLES =====================
+
+const MODELES = {
+  filieres: {
+    fichier: "modele_import_filieres.xlsx",
+    entetes: ["nom"],
+    exemple: ["Bilingue"],
+    note: "Remplace la ligne d'exemple par tes propres données. Une filière par ligne."
+  },
+  classes: {
+    fichier: "modele_import_classes.xlsx",
+    entetes: ["nom", "filiere", "annee_scolaire"],
+    exemple: ["Bilingue 2", "Bilingue", "2025/2026"],
+    note: "La colonne 'filiere' doit correspondre EXACTEMENT au nom d'une filière déjà créée."
+  },
+  disciplines: {
+    fichier: "modele_import_disciplines.xlsx",
+    entetes: ["nom_fr", "nom_en", "filiere"],
+    exemple: ["Didactique du Français", "Didactics of French", "Bilingue"],
+    note: "La colonne 'filiere' doit correspondre EXACTEMENT au nom d'une filière déjà créée."
+  },
+  eleves: {
+    fichier: "modele_import_eleves.xlsx",
+    entetes: ["nom_complet", "matricule", "classe", "genre"],
+    exemple: ["NGONO Marie Claire", "MAT-2026-014", "Bilingue 1", "F"],
+    note: "La colonne 'classe' doit correspondre EXACTEMENT au nom d'une classe déjà créée. Genre : F ou M."
+  },
+  enseignants: {
+    fichier: "modele_import_enseignants.xlsx",
+    entetes: ["nom_complet", "email", "mot_de_passe"],
+    exemple: ["MBALLA Jean Pierre", "jmballa@exemple.com", "MotDePasse2026"],
+    note: "Chaque email doit être unique et valide. Mot de passe : 6 caractères minimum."
+  }
+};
+
+function telechargerModele(type){
+  const modele = MODELES[type];
+  if (!modele) return;
+
+  const feuille = XLSX.utils.aoa_to_sheet([
+    modele.entetes,
+    modele.exemple,
+    [],
+    ["⚠️ " + modele.note]
+  ]);
+
+  // Largeur des colonnes
+  feuille['!cols'] = modele.entetes.map(e => ({ wch: Math.max(18, e.length + 4) }));
+
+  const classeur = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(classeur, feuille, "Import");
+  XLSX.writeFile(classeur, modele.fichier);
+}
+
+// ===================== IMPORT EXCEL =====================
+
+function normaliserCle(s){
+  return String(s || '').trim().toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, ''); // retire les accents
+}
+
+function lireFichierExcel(fichier){
+  return new Promise((resolve, reject) => {
+    const lecteur = new FileReader();
+    lecteur.onload = (e) => {
+      try {
+        const donnees = new Uint8Array(e.target.result);
+        const classeur = XLSX.read(donnees, { type: 'array' });
+        const feuille = classeur.Sheets[classeur.SheetNames[0]];
+        const lignes = XLSX.utils.sheet_to_json(feuille, { defval: '' });
+        // normalise les clés de chaque ligne (insensible à la casse/accents)
+        const lignesNormalisees = lignes.map(ligne => {
+          const objet = {};
+          Object.keys(ligne).forEach(cle => { objet[normaliserCle(cle)] = String(ligne[cle]).trim(); });
+          return objet;
+        });
+        resolve(lignesNormalisees);
+      } catch (err) { reject(err); }
+    };
+    lecteur.onerror = () => reject(new Error("Impossible de lire le fichier"));
+    lecteur.readAsArrayBuffer(fichier);
+  });
+}
+
+let lignesImportEnAttente = {}; // type -> lignes validées prêtes à insérer
+
+async function apercuImport(type, inputEl){
+  const fichier = inputEl.files[0];
+  const zoneApercu = document.getElementById('apercu-' + type);
+  if (!fichier) return;
+  zoneApercu.innerHTML = "<p style='font-size:12px;color:#777;'>Lecture du fichier...</p>";
+
+  try {
+    const lignes = await lireFichierExcel(fichier);
+    let validation;
+    if (type === 'filieres') validation = validerFilieres(lignes);
+    else if (type === 'classes') validation = validerClasses(lignes);
+    else if (type === 'disciplines') validation = validerDisciplines(lignes);
+    else if (type === 'eleves') validation = validerEleves(lignes);
+    else if (type === 'enseignants') validation = validerEnseignants(lignes);
+
+    lignesImportEnAttente[type] = validation.valides;
+
+    const nbValides = validation.valides.length;
+    const nbInvalides = validation.invalides.length;
+
+    let html = `<div class="apercu-lignes"><table><thead><tr>${validation.entetes.map(h=>`<th>${h}</th>`).join('')}<th>Statut</th></tr></thead><tbody>`;
+    validation.toutes.forEach(l => {
+      html += `<tr class="${l._valide ? 'ligne-valide' : 'ligne-invalide'}">`;
+      validation.entetes.forEach(h => html += `<td>${l[h] ?? ''}</td>`);
+      html += `<td>${l._valide ? '✅' : '❌ ' + l._erreur}</td></tr>`;
+    });
+    html += `</tbody></table></div>`;
+    html += `<p style="margin-top:8px;"><strong>${nbValides} ligne(s) valide(s)</strong>${nbInvalides ? `, ${nbInvalides} ignorée(s) (erreurs ci-dessus)` : ''}</p>`;
+    if (nbValides > 0) {
+      html += `<button class="pleine-largeur" onclick="confirmerImport('${type}')">Importer ces ${nbValides} ligne(s)</button>`;
+    }
+    zoneApercu.innerHTML = html;
+  } catch (e) {
+    zoneApercu.innerHTML = `<p style="color:#b3261e;font-size:12px;">❌ ${e.message}</p>`;
+  }
+}
+
+function validerFilieres(lignes){
+  const entetes = ['nom'];
+  const toutes = lignes.map(l => {
+    const nom = l['nom'];
+    const valide = !!nom;
+    return { nom, _valide: valide, _erreur: valide ? '' : 'nom manquant' };
+  });
+  return { entetes, toutes, valides: toutes.filter(l=>l._valide), invalides: toutes.filter(l=>!l._valide) };
+}
+
+function validerClasses(lignes){
+  const entetes = ['nom','filiere','annee_scolaire'];
+  const toutes = lignes.map(l => {
+    const nom = l['nom'], nomFiliere = l['filiere'], annee = l['annee_scolaire'];
+    const filiere = cacheFilieres.find(f => normaliserCle(f.nom) === normaliserCle(nomFiliere));
+    let erreur = '';
+    if (!nom) erreur = 'nom manquant';
+    else if (!nomFiliere) erreur = 'filière manquante';
+    else if (!filiere) erreur = `filière "${nomFiliere}" introuvable`;
+    else if (!annee) erreur = 'année scolaire manquante';
+    return { nom, filiere: nomFiliere, annee_scolaire: annee, _filiere_id: filiere?.id, _valide: !erreur, _erreur: erreur };
+  });
+  return { entetes, toutes, valides: toutes.filter(l=>l._valide), invalides: toutes.filter(l=>!l._valide) };
+}
+
+function validerDisciplines(lignes){
+  const entetes = ['nom_fr','nom_en','filiere'];
+  const toutes = lignes.map(l => {
+    const nom_fr = l['nom_fr'], nom_en = l['nom_en'], nomFiliere = l['filiere'];
+    const filiere = cacheFilieres.find(f => normaliserCle(f.nom) === normaliserCle(nomFiliere));
+    let erreur = '';
+    if (!nom_fr) erreur = 'nom_fr manquant';
+    else if (!nomFiliere) erreur = 'filière manquante';
+    else if (!filiere) erreur = `filière "${nomFiliere}" introuvable`;
+    return { nom_fr, nom_en, filiere: nomFiliere, _filiere_id: filiere?.id, _valide: !erreur, _erreur: erreur };
+  });
+  return { entetes, toutes, valides: toutes.filter(l=>l._valide), invalides: toutes.filter(l=>!l._valide) };
+}
+
+function validerEleves(lignes){
+  const entetes = ['nom_complet','matricule','classe','genre'];
+  const toutes = lignes.map(l => {
+    const nom_complet = l['nom_complet'], matricule = l['matricule'], nomClasse = l['classe'], genre = (l['genre']||'').toUpperCase();
+    const classe = cacheClasses.find(c => normaliserCle(c.nom) === normaliserCle(nomClasse));
+    let erreur = '';
+    if (!nom_complet) erreur = 'nom_complet manquant';
+    else if (!matricule) erreur = 'matricule manquant';
+    else if (!nomClasse) erreur = 'classe manquante';
+    else if (!classe) erreur = `classe "${nomClasse}" introuvable`;
+    return { nom_complet, matricule, classe: nomClasse, genre, _classe_id: classe?.id, _valide: !erreur, _erreur: erreur };
+  });
+  return { entetes, toutes, valides: toutes.filter(l=>l._valide), invalides: toutes.filter(l=>!l._valide) };
+}
+
+function validerEnseignants(lignes){
+  const entetes = ['nom_complet','email','mot_de_passe'];
+  const toutes = lignes.map(l => {
+    const nom_complet = l['nom_complet'], email = l['email'], mot_de_passe = l['mot_de_passe'];
+    let erreur = '';
+    if (!nom_complet) erreur = 'nom_complet manquant';
+    else if (!email || !email.includes('@')) erreur = 'email invalide';
+    else if (!mot_de_passe || mot_de_passe.length < 6) erreur = 'mot de passe trop court (6 caractères min.)';
+    return { nom_complet, email, mot_de_passe, _valide: !erreur, _erreur: erreur };
+  });
+  return { entetes, toutes, valides: toutes.filter(l=>l._valide), invalides: toutes.filter(l=>!l._valide) };
+}
+
+async function confirmerImport(type){
+  const zoneApercu = document.getElementById('apercu-' + type);
+  const statutEl = document.getElementById('statut-' + type);
+  const lignes = lignesImportEnAttente[type] || [];
+  if (lignes.length === 0) return;
+
+  statutEl.textContent = `Import en cours... (0/${lignes.length})`;
+  statutEl.className = "statut";
+
+  try {
+    if (type === 'filieres') {
+      const corps = lignes.map(l => ({ nom: l.nom, etablissement_id: monProfil.etablissement_id }));
+      await appelSupabase(`/rest/v1/filiere`, { method:"POST", body: JSON.stringify(corps) });
+      await chargerFilieres();
+    } else if (type === 'classes') {
+      const corps = lignes.map(l => ({ nom: l.nom, filiere_id: l._filiere_id, annee_scolaire: l.annee_scolaire, etablissement_id: monProfil.etablissement_id }));
+      await appelSupabase(`/rest/v1/classe`, { method:"POST", body: JSON.stringify(corps) });
+      await chargerClasses();
+    } else if (type === 'disciplines') {
+      const corps = lignes.map(l => ({ nom_fr: l.nom_fr, nom_en: l.nom_en, filiere_id: l._filiere_id, etablissement_id: monProfil.etablissement_id }));
+      await appelSupabase(`/rest/v1/discipline`, { method:"POST", body: JSON.stringify(corps) });
+      await chargerDisciplines();
+    } else if (type === 'eleves') {
+      const corps = lignes.map(l => ({ nom_complet: l.nom_complet, matricule: l.matricule, classe_id: l._classe_id, genre: l.genre, etablissement_id: monProfil.etablissement_id }));
+      await appelSupabase(`/rest/v1/eleve`, { method:"POST", body: JSON.stringify(corps) });
+      await chargerEleves();
+    } else if (type === 'enseignants') {
+      // La création de compte (Auth) ne peut se faire qu'un par un
+      let reussies = 0, echouees = [];
+      for (const l of lignes) {
+        try {
+          const res = await fetch(`${SUPABASE_URL}/auth/v1/signup`, {
+            method: "POST",
+            headers: { "apikey": SUPABASE_KEY, "Content-Type": "application/json" },
+            body: JSON.stringify({ email: l.email, password: l.mot_de_passe,
+              data: { nom_complet: l.nom_complet, role: "enseignant", etablissement_id: monProfil.etablissement_id } })
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.msg || data.error_description || "échec");
+          reussies++;
+        } catch (e) {
+          echouees.push(`${l.email} (${e.message})`);
+        }
+        statutEl.textContent = `Import en cours... (${reussies + echouees.length}/${lignes.length})`;
+      }
+      await chargerEnseignants();
+      statutEl.textContent = `✅ ${reussies} compte(s) créé(s)` + (echouees.length ? ` — ❌ échecs : ${echouees.join(', ')}` : '');
+      statutEl.className = "statut " + (echouees.length ? "err" : "ok");
+      zoneApercu.innerHTML = "";
+      document.getElementById('fichier-' + type).value = "";
+      return;
+    }
+    statutEl.textContent = `✅ ${lignes.length} ligne(s) importée(s)`;
+    statutEl.className = "statut ok";
+    zoneApercu.innerHTML = "";
+    document.getElementById('fichier-' + type).value = "";
+  } catch (e) {
+    statutEl.textContent = "❌ " + e.message;
+    statutEl.className = "statut err";
+  }
+}
+</script>
+
+</body>
+</html>
