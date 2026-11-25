@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Changer mon mot de passe — ENIEGB Ebolowa</title>
+<style>
+*{box-sizing:border-box}body{font-family:system-ui,sans-serif;background:#eef2f7;margin:0;padding:16px;color:#1b2a41}
+.c{max-width:420px;margin:24px auto;background:#fff;border-radius:14px;padding:22px;box-shadow:0 4px 16px #0001}
+h1{font-size:20px;margin:0 0 4px}p.s{color:#5b6b82;font-size:14px;margin:0 0 16px}
+label{display:block;font-size:14px;margin:12px 0 4px;font-weight:600}
+input{width:100%;padding:12px;border:1px solid #c5cfdd;border-radius:8px;font-size:16px}
+button{width:100%;margin-top:18px;padding:13px;border:0;border-radius:8px;background:#1f5fbf;color:#fff;font-size:16px;font-weight:600}
+button:disabled{background:#9aa8bd}.m{margin-top:14px;padding:10px;border-radius:8px;font-size:14px;display:none}
+.ok{background:#e3f6e8;color:#14682b}.er{background:#fde8e8;color:#9b1c1c}
+</style></head><body><div class="c">
+<h1>🔐 Changer mon mot de passe</h1><p class="s">ENIEGB Ebolowa — Bulletins</p>
+<label>Mon e-mail</label><input id="e" type="email" autocomplete="username">
+<label>Mot de passe actuel (celui reçu)</label><input id="a" type="password" autocomplete="current-password">
+<label>Nouveau mot de passe (8 caractères minimum)</label><input id="n" type="password" autocomplete="new-password">
+<label>Répéter le nouveau mot de passe</label><input id="r" type="password" autocomplete="new-password">
+<button id="b" onclick="go()">Enregistrer</button><div id="m" class="m"></div></div>
+<script>
+const U="https://kagomgvojrzfqeeuvrrd.supabase.co",K="sb_publishable_IFZsUMWgmZsUt6nEHfabdg_kh9ip7gh";
+const $=i=>document.getElementById(i);
+function msg(t,ok){const m=$("m");m.className="m "+(ok?"ok":"er");m.style.display="block";m.textContent=t}
+async function go(){
+ const e=$("e").value.trim(),a=$("a").value,n=$("n").value,r=$("r").value;
+ if(!e||!a||!n)return msg("Remplissez tous les champs.");
+ if(n.length<8)return msg("Le nouveau mot de passe doit contenir au moins 8 caractères.");
+ if(n!==r)return msg("Les deux nouveaux mots de passe sont différents.");
+ if(n===a)return msg("Le nouveau mot de passe doit être différent de l'ancien.");
+ $("b").disabled=true;
+ try{
+  let x=await fetch(U+"/auth/v1/token?grant_type=password",{method:"POST",headers:{apikey:K,"Content-Type":"application/json"},body:JSON.stringify({email:e,password:a})});
+  let d=await x.json();
+  if(!x.ok)throw new Error("E-mail ou mot de passe actuel incorrect.");
+  x=await fetch(U+"/auth/v1/user",{method:"PUT",headers:{apikey:K,Authorization:"Bearer "+d.access_token,"Content-Type":"application/json"},body:JSON.stringify({password:n})});
+  d=await x.json();
+  if(!x.ok)throw new Error(d.msg||d.message||"Échec du changement.");
+  msg("✅ Mot de passe changé. Utilisez-le désormais pour vous connecter.",true);
+  ["a","n","r"].forEach(i=>$(i).value="");
+ }catch(err){msg(err.message)}
+ $("b").disabled=false;
+}
+</script></body></html>

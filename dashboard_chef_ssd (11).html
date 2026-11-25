@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tableau de bord — Chef SSD</title>
+<style>
+  :root{
+    --vert:#1a5f3f; --vert-fonce:#134a31; --fond:#f6f7f5;
+    --bordure:#ddd; --texte:#222; --erreur:#b3261e; --orange:#b8860b;
+  }
+  *{box-sizing:border-box;}
+  body{font-family:"Segoe UI", Arial, sans-serif; background:var(--fond); margin:0; color:var(--texte);}
+  .app{max-width:760px; margin:0 auto; min-height:100vh; background:white; box-shadow:0 0 12px rgba(0,0,0,.06);}
+  header{background:var(--vert); color:white; padding:16px 20px; position:sticky; top:0; z-index:10;}
+  header h1{margin:0; font-size:17px; font-weight:600;}
+  header .sous-titre{font-size:12px; opacity:.85; margin-top:2px;}
+  .contenu{padding:18px;}
+
+  label{display:block; font-size:13px; color:#555; margin-top:12px; margin-bottom:4px;}
+  input[type=email], input[type=password]{
+    width:100%; padding:12px; font-size:16px; border:1px solid var(--bordure); border-radius:8px;
+  }
+  button{
+    padding:11px 16px; font-size:14px; font-weight:600; background:var(--vert); color:white;
+    border:none; border-radius:8px; cursor:pointer;
+  }
+  button:active{background:var(--vert-fonce);}
+  button.secondaire{background:white; color:var(--vert); border:1px solid var(--vert);}
+  button.danger{background:white; color:var(--erreur); border:1px solid var(--erreur);}
+  button.pleine-largeur{width:100%; margin-top:16px;}
+
+  .statut{font-size:13px; margin-top:10px; font-weight:600;}
+  .ok{color:var(--vert);} .err{color:var(--erreur);}
+
+  .stats-grille{display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:16px;}
+  .stat-carte{background:#f0f3f1; border-radius:10px; padding:12px; text-align:center;}
+  .stat-carte .valeur{font-size:22px; font-weight:700; color:var(--vert-fonce);}
+  .stat-carte .label{font-size:11px; color:#666; margin-top:2px;}
+
+  .carte-classe{
+    border:1px solid var(--bordure); border-radius:10px; padding:14px; margin-top:14px; cursor:pointer;
+  }
+  .carte-classe:active{background:#fafafa;}
+  .carte-classe .titre{font-weight:600; font-size:15px;}
+  .carte-classe .sous-info{font-size:12px; color:#777; margin-top:2px;}
+  .barre-progression{
+    height:8px; background:#eee; border-radius:4px; margin-top:10px; overflow:hidden;
+  }
+  .barre-progression .remplissage{height:100%; background:var(--vert); border-radius:4px;}
+  .pourcentage{font-size:12px; color:#555; margin-top:4px; text-align:right;}
+
+  table{width:100%; border-collapse:collapse; margin-top:12px; font-size:13px;}
+  th, td{border:1px solid var(--bordure); padding:8px; text-align:left;}
+  th{background:#f0f3f1; font-size:12px;}
+  td.centre, th.centre{text-align:center;}
+
+  .lien-retour{
+    font-size:13px; color:var(--vert); text-decoration:underline; cursor:pointer;
+    display:inline-block; margin-bottom:10px;
+  }
+  .badge{font-size:11px; padding:3px 9px; border-radius:10px; font-weight:600;}
+  .badge-complet{background:#e3f2e9; color:var(--vert-fonce);}
+  .badge-partiel{background:#fdf3e3; color:var(--orange);}
+  .badge-vide{background:#f2f2f2; color:#888;}
+  .badge-verrouille{background:#fdecea; color:var(--erreur);}
+  .badge-non-commence{background:#fdecea; color:var(--erreur);}
+  .badge-en-cours{background:#fdf3e3; color:var(--orange);}
+  .badge-termine{background:#e3f2e9; color:var(--vert-fonce);}
+
+  #ecranConnexion, #ecranDashboard, #ecranDetailClasse, #ecranRapport{display:none;}
+  .visible{display:block !important;}
+  #enteteImpressionRapport{display:none;}
+  @media print{
+    body *{visibility:hidden;}
+    #ecranRapport, #ecranRapport *{visibility:visible;}
+    #ecranRapport{position:absolute; top:0; left:0; width:100%; padding:10mm;}
+    button, .lien-retour, #selectAnneeRapport, #selectEvaluationRapport, label{display:none !important;}
+    #enteteImpressionRapport{display:block !important; margin-bottom:14px;}
+    #enteteImpressionRapport h1{font-size:16px;margin:0 0 4px 0;}
+    #enteteImpressionRapport p{font-size:11px;color:#555;margin:2px 0;}
+    table{font-size:11px;}
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <header>
+    <h1>🏫 Tableau de bord — Chef SSD</h1>
+    <div class="sous-titre">ENIEGB Ebolowa</div>
+  </header>
+
+  <div class="contenu">
+
+    <!-- ÉCRAN CONNEXION -->
+    <div id="ecranConnexion" class="visible">
+      <label>Adresse email</label>
+      <input type="email" id="champEmail" placeholder="ton.email@exemple.com" autocomplete="username">
+      <label>Mot de passe</label>
+      <input type="password" id="champMotDePasse" placeholder="••••••••" autocomplete="current-password">
+      <button class="pleine-largeur" onclick="seConnecter()">Se connecter</button>
+      <div id="statutConnexion" class="statut"></div>
+    </div>
+
+    <!-- ÉCRAN DASHBOARD -->
+    <div id="ecranDashboard">
+      <div id="bienvenue" style="font-size:13px;color:#555;"></div>
+
+      <label style="margin-top:16px;">🔐 Contrôle de la saisie des notes</label>
+      <div id="blocControleSaisie" style="border:1px solid var(--bordure);border-radius:10px;padding:12px;font-size:13px;">
+        <div id="statutSaisieActuelle" style="margin-bottom:10px;">Chargement...</div>
+
+        <label style="margin-top:0;">Année scolaire</label>
+        <select id="selectAnneeControle" onchange="onChangementAnneeControle()"></select>
+
+        <label>Évaluation (1 à 6 sur l'année)</label>
+        <select id="selectEvaluationControle" onchange="onChangementEvaluationControle()">
+          <option value="1">Évaluation 1</option>
+          <option value="2">Évaluation 2</option>
+          <option value="3">Évaluation 3</option>
+          <option value="4">Évaluation 4</option>
+          <option value="5">Évaluation 5</option>
+          <option value="6">Évaluation 6</option>
+        </select>
+
+        <label>Ouvrir aussi une 2e évaluation en même temps (rattrapage du trimestre)</label>
+        <select id="selectEvaluation2Controle">
+          <option value="">Aucune</option>
+          <option value="1">Évaluation 1</option>
+          <option value="2">Évaluation 2</option>
+          <option value="3">Évaluation 3</option>
+          <option value="4">Évaluation 4</option>
+          <option value="5">Évaluation 5</option>
+          <option value="6">Évaluation 6</option>
+        </select>
+
+        <label>Trimestre correspondant</label>
+        <div id="trimestreDeduit" style="padding:10px;background:#f0f3f1;border-radius:8px;font-weight:600;color:var(--vert-fonce);">—</div>
+
+        <button class="pleine-largeur" onclick="ouvrirSaisieChoisie()">▶️ Autoriser cette saisie</button>
+        <button class="secondaire pleine-largeur" onclick="fermerSaisie()">🔒 Fermer la saisie</button>
+      </div>
+
+      <div class="stats-grille">
+        <div class="stat-carte"><div class="valeur" id="statClasses">—</div><div class="label">Classes</div></div>
+        <div class="stat-carte"><div class="valeur" id="statEleves">—</div><div class="label">Élèves</div></div>
+        <div class="stat-carte"><div class="valeur" id="statEnseignants">—</div><div class="label">Enseignants</div></div>
+      </div>
+      <label style="margin-top:20px;">Classes — progression des saisies</label>
+      <div id="listeClasses"></div>
+      <button class="pleine-largeur" onclick="ouvrirRapport()">📋 Rapport des saisies (retardataires)</button>
+      <button class="secondaire pleine-largeur" onclick="deconnecter()">Se déconnecter</button>
+      <div id="statutDashboard" class="statut"></div>
+    </div>
+
+    <!-- ÉCRAN RAPPORT DES SAISIES -->
+    <div id="ecranRapport">
+      <span class="lien-retour" onclick="retourDashboard()">← Retour au tableau de bord</span>
+      <div id="enteteImpressionRapport">
+        <h1>Rapport des saisies de notes — ENIEGB Ebolowa</h1>
+        <p id="detailImpressionRapport"></p>
+        <p>Généré le <span id="dateImpressionRapport"></span></p>
+      </div>
+      <div style="font-size:16px;font-weight:600;margin-bottom:10px;">📋 Rapport des saisies</div>
+
+      <label>Année scolaire</label>
+      <select id="selectAnneeRapport" onchange="onChangementAnneeRapport()"></select>
+      <label>Évaluation (1 à 6 sur l'année)</label>
+      <select id="selectEvaluationRapport" onchange="onChangementEvaluationRapport()">
+        <option value="1">Évaluation 1</option>
+        <option value="2">Évaluation 2</option>
+        <option value="3">Évaluation 3</option>
+        <option value="4">Évaluation 4</option>
+        <option value="5">Évaluation 5</option>
+        <option value="6">Évaluation 6</option>
+      </select>
+      <div id="trimestreDeduitRapport" style="padding:8px 10px;background:#f0f3f1;border-radius:8px;font-size:12.5px;margin-top:6px;">—</div>
+
+      <button class="pleine-largeur" onclick="genererRapportSaisies()">Générer le rapport</button>
+      <div id="statutRapport" class="statut"></div>
+      <div id="resumeRapport" style="font-size:13px;font-weight:600;margin-top:10px;"></div>
+
+      <table id="tableauRapport" style="display:none;">
+        <thead>
+          <tr>
+            <th>Enseignant</th>
+            <th>Classe</th>
+            <th>Discipline</th>
+            <th class="centre">Progrès</th>
+            <th class="centre">Statut</th>
+          </tr>
+        </thead>
+        <tbody id="corpsTableauRapport"></tbody>
+      </table>
+      <button class="secondaire pleine-largeur" style="display:none;" id="boutonPdfRapport" onclick="window.print()">🖨️ Télécharger en PDF</button>
+    </div>
+
+    <!-- ÉCRAN DÉTAIL CLASSE -->
+    <div id="ecranDetailClasse">
+      <span class="lien-retour" onclick="retourDashboard()">← Retour au tableau de bord</span>
+      <div id="titreClasse" style="font-size:16px;font-weight:600;"></div>
+      <div id="statutDetail" class="statut"></div>
+      <table>
+        <thead>
+          <tr>
+            <th>Discipline</th>
+            <th class="centre">Notes saisies</th>
+            <th class="centre">Statut</th>
+            <th class="centre">Action</th>
+          </tr>
+        </thead>
+        <tbody id="corpsTableauDiscipline"></tbody>
+      </table>
+
+      <label style="margin-top:20px;">Moyennes et classement</label>
+      <select id="selectTrimestreCalcul" style="margin-bottom:10px;">
+        <option value="annuel">Moyenne annuelle (3 trimestres)</option>
+      </select>
+      <button class="pleine-largeur" onclick="calculerMoyennesRang()">📊 Calculer les moyennes et le rang</button>
+      <div id="statutMoyennes" class="statut"></div>
+      <table id="tableauMoyennes" style="display:none;">
+        <thead>
+          <tr>
+            <th>Rang</th>
+            <th>Élève</th>
+            <th class="centre">Moyenne</th>
+          </tr>
+        </thead>
+        <tbody id="corpsTableauMoyennes"></tbody>
+      </table>
+
+      <label style="margin-top:24px;color:#b3261e;">⚠️ Zone de test</label>
+      <button class="pleine-largeur" style="background:#b3261e;" onclick="reinitialiserNotesClasse()">🗑️ Réinitialiser toutes les notes de cette classe</button>
+      <div id="statutReinit" class="statut"></div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+const SUPABASE_URL = "https://kagomgvojrzfqeeuvrrd.supabase.co";
+const SUPABASE_KEY = "sb_publishable_IFZsUMWgmZsUt6nEHfabdg_kh9ip7gh";
+
+let accessToken = null;
+let refreshToken = null;
+let monProfil = null;
+let classesEtab = [];
+let classeCourante = null;
+
+function afficherEcran(id){
+  ['ecranConnexion','ecranDashboard','ecranDetailClasse','ecranRapport'].forEach(e => {
+    document.getElementById(e).classList.remove('visible');
+  });
+  document.getElementById(id).classList.add('visible');
+}
+
+async function appelSupabase(chemin, options = {}, dejaReessaye = false){
+  const res = await fetch(`${SUPABASE_URL}${chemin}`, {
+    ...options,
+    headers: {
+      "apikey": SUPABASE_KEY,
+      "Authorization": "Bearer " + accessToken,
+      "Content-Type": "application/json",
+      ...(options.headers || {})
+    }
+  });
+  const texte = await res.text();
+  const data = texte ? JSON.parse(texte) : null;
+
+  if (!res.ok) {
+    const message = data?.message || data?.error_description || "Erreur inconnue";
+    const sessionExpiree = /jwt expired|invalid jwt|jwt is expired/i.test(message) || res.status === 401;
+    if (sessionExpiree && !dejaReessaye && refreshToken) {
+      const succes = await rafraichirToken();
+      if (succes) return appelSupabase(chemin, options, true);
+    }
+    throw new Error(message);
+  }
+  return data;
+}
+
+async function rafraichirToken(){
+  try {
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
+      method: "POST",
+      headers: { "apikey": SUPABASE_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify({ refresh_token: refreshToken })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.access_token) return false;
+    accessToken = data.access_token;
+    refreshToken = data.refresh_token;
+    planifierRafraichissement(data.expires_in);
+    return true;
+  } catch (e) { return false; }
+}
+
+let minuteurRafraichissement = null;
+function planifierRafraichissement(expiresIn){
+  if (minuteurRafraichissement) clearTimeout(minuteurRafraichissement);
+  const delai = Math.max((expiresIn - 120) * 1000, 10000);
+  minuteurRafraichissement = setTimeout(() => { rafraichirToken(); }, delai);
+}
+
+async function seConnecter(){
+  const email = document.getElementById('champEmail').value.trim();
+  const password = document.getElementById('champMotDePasse').value;
+  const statutEl = document.getElementById('statutConnexion');
+  statutEl.textContent = "Connexion...";
+  statutEl.className = "statut";
+
+  try {
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+      method: "POST",
+      headers: { "apikey": SUPABASE_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.access_token) {
+      statutEl.textContent = "❌ " + (data.error_description || "Email ou mot de passe incorrect");
+      statutEl.className = "statut err";
+      return;
+    }
+    accessToken = data.access_token;
+    refreshToken = data.refresh_token;
+    planifierRafraichissement(data.expires_in);
+
+    const profils = await appelSupabase(`/rest/v1/rpc/mon_profil`, { method: "POST", body: "{}" });
+    monProfil = Array.isArray(profils) ? profils[0] : profils;
+
+    if (monProfil.role !== 'chef_ssd') {
+      statutEl.textContent = "❌ Ce compte n'a pas le rôle Chef SSD.";
+      statutEl.className = "statut err";
+      return;
+    }
+
+    document.getElementById('bienvenue').textContent = `Connecté : ${data.user.email}`;
+    await chargerPeriodesDashboard();
+    await chargerDashboard();
+    afficherEcran('ecranDashboard');
+  } catch (e) {
+    statutEl.textContent = "❌ Erreur : " + e.message;
+    statutEl.className = "statut err";
+  }
+}
+
+function deconnecter(){
+  accessToken = null; refreshToken = null; monProfil = null; classesEtab = []; classeCourante = null;
+  if (minuteurRafraichissement) clearTimeout(minuteurRafraichissement);
+  document.getElementById('champMotDePasse').value = "";
+  document.getElementById('statutConnexion').textContent = "";
+  afficherEcran('ecranConnexion');
+}
+
+function retourDashboard(){
+  afficherEcran('ecranDashboard');
+}
+
+async function chargerDashboard(){
+  const statutEl = document.getElementById('statutDashboard');
+  statutEl.textContent = "Chargement...";
+  statutEl.className = "statut";
+
+  try {
+    // Toutes les requêtes ci-dessous sont filtrées automatiquement par les policies RLS
+    // à l'établissement du Chef SSD connecté.
+    classesEtab = await appelSupabase(`/rest/v1/classe?select=id,nom,annee_scolaire`);
+    await chargerControleSaisie();
+    const eleves = await appelSupabase(`/rest/v1/eleve?select=id,classe_id`);
+    const enseignants = await appelSupabase(`/rest/v1/utilisateur?select=id&role=eq.enseignant`);
+    const affectations = await appelSupabase(`/rest/v1/affectation_enseignant?select=id,classe_id,discipline_id,discipline:discipline_id(nom_fr)`);
+    const notes = await appelSupabase(`/rest/v1/note?select=id,eleve_id,discipline_id,verrouillee`);
+
+    document.getElementById('statClasses').textContent = classesEtab.length;
+    document.getElementById('statEleves').textContent = eleves.length;
+    document.getElementById('statEnseignants').textContent = enseignants.length;
+
+    const listeEl = document.getElementById('listeClasses');
+    listeEl.innerHTML = "";
+
+    classesEtab.forEach(classe => {
+      const elevesClasse = eleves.filter(e => e.classe_id === classe.id);
+      const affectationsClasse = affectations.filter(a => a.classe_id === classe.id);
+      const disciplinesUniques = [...new Set(affectationsClasse.map(a => a.discipline_id))];
+      const attendu = elevesClasse.length * disciplinesUniques.length;
+      const elevesIds = elevesClasse.map(e => e.id);
+      const notesClasse = notes.filter(n => elevesIds.includes(n.eleve_id) && disciplinesUniques.includes(n.discipline_id));
+      const pourcentage = attendu > 0 ? Math.round((notesClasse.length / attendu) * 100) : 0;
+
+      const div = document.createElement('div');
+      div.className = "carte-classe";
+      div.onclick = () => ouvrirDetailClasse(classe, elevesClasse, affectationsClasse, notes);
+      div.innerHTML = `
+        <div class="titre">${classe.nom} <span style="font-weight:400;color:#888;font-size:12px;">(${classe.annee_scolaire})</span></div>
+        <div class="sous-info">${elevesClasse.length} élève(s) · ${disciplinesUniques.length} matière(s)</div>
+        <div class="barre-progression"><div class="remplissage" style="width:${pourcentage}%;"></div></div>
+        <div class="pourcentage">${notesClasse.length} / ${attendu} notes saisies (${pourcentage}%)</div>
+      `;
+      listeEl.appendChild(div);
+    });
+
+    statutEl.textContent = "";
+  } catch (e) {
+    statutEl.textContent = "❌ Erreur : " + e.message;
+    statutEl.className = "statut err";
+  }
+}
+
+function ouvrirDetailClasse(classe, elevesClasse, affectationsClasse, toutesLesNotes){
+  classeCourante = { classe, elevesClasse, affectationsClasse };
+  document.getElementById('titreClasse').textContent = `${classe.nom} — détail par matière`;
+  const corps = document.getElementById('corpsTableauDiscipline');
+  corps.innerHTML = "";
+
+  const parDiscipline = {};
+  affectationsClasse.forEach(a => {
+    if (!parDiscipline[a.discipline_id]) {
+      parDiscipline[a.discipline_id] = { nom: a.discipline?.nom_fr || `Discipline ${a.discipline_id}`, discipline_id: a.discipline_id };
+    }
+  });
+
+  const elevesIds = elevesClasse.map(e => e.id);
+
+  Object.values(parDiscipline).forEach(d => {
+    const notesDiscipline = toutesLesNotes.filter(n => elevesIds.includes(n.eleve_id) && n.discipline_id === d.discipline_id);
+    const total = elevesClasse.length;
+    const saisies = notesDiscipline.length;
+    const toutesVerrouillees = saisies > 0 && notesDiscipline.every(n => n.verrouillee);
+
+    let badge, texteBadge;
+    if (toutesVerrouillees) { badge = "badge-verrouille"; texteBadge = "Verrouillée"; }
+    else if (saisies === 0) { badge = "badge-vide"; texteBadge = "Vide"; }
+    else if (saisies === total) { badge = "badge-complet"; texteBadge = "Complet"; }
+    else { badge = "badge-partiel"; texteBadge = "Partiel"; }
+
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${d.nom}</td>
+      <td class="centre">${saisies} / ${total}</td>
+      <td class="centre"><span class="badge ${badge}">${texteBadge}</span></td>
+      <td class="centre">
+        <button class="${toutesVerrouillees ? 'secondaire' : 'danger'}" style="font-size:11px;padding:6px 10px;"
+                onclick="basculerVerrouillage(${d.discipline_id}, ${!toutesVerrouillees})"
+                ${saisies === 0 ? 'disabled' : ''}>
+          ${toutesVerrouillees ? 'Déverrouiller' : 'Verrouiller'}
+        </button>
+      </td>
+    `;
+    corps.appendChild(tr);
+  });
+
+  afficherEcran('ecranDetailClasse');
+}
+
+async function basculerVerrouillage(disciplineId, nouvelEtat){
+  const statutEl = document.getElementById('statutDetail');
+  statutEl.textContent = nouvelEtat ? "Verrouillage en cours..." : "Déverrouillage en cours...";
+  statutEl.className = "statut";
+
+  try {
+    const elevesIds = classeCourante.elevesClasse.map(e => e.id);
+    await appelSupabase(
+      `/rest/v1/note?discipline_id=eq.${disciplineId}&eleve_id=in.(${elevesIds.join(',')})`,
+      { method: "PATCH", body: JSON.stringify({ verrouillee: nouvelEtat }) }
+    );
+    statutEl.textContent = "✅ " + (nouvelEtat ? "Notes verrouillées" : "Notes déverrouillées");
+    statutEl.className = "statut ok";
+    await chargerDashboard();
+    ouvrirDetailClasse(
+      classeCourante.classe,
+      classeCourante.elevesClasse,
+      classeCourante.affectationsClasse,
+      await appelSupabase(`/rest/v1/note?select=id,eleve_id,discipline_id,verrouillee`)
+    );
+  } catch (e) {
+    statutEl.textContent = "❌ Erreur : " + e.message;
+    statutEl.className = "statut err";
+  }
+}
+
+async function chargerPeriodesDashboard(){
+  const periodes = await appelSupabase(`/rest/v1/periode?select=id,libelle,annee_scolaire&order=id.asc`);
+  const select = document.getElementById('selectTrimestreCalcul');
+  const optionAnnuel = '<option value="annuel">Moyenne annuelle (3 trimestres)</option>';
+  select.innerHTML = periodes.map(p => `<option value="${p.id}" data-annee="${p.annee_scolaire}">${p.libelle} (${p.annee_scolaire})</option>`).join('') + optionAnnuel;
+}
+
+async function calculerMoyennesRang(){
+  const statutEl = document.getElementById('statutMoyennes');
+  const tableauEl = document.getElementById('tableauMoyennes');
+  const corpsEl = document.getElementById('corpsTableauMoyennes');
+  statutEl.textContent = "Calcul en cours...";
+  statutEl.className = "statut";
+  tableauEl.style.display = "none";
+
+  const selectTrimestre = document.getElementById('selectTrimestreCalcul');
+  const valeurChoisie = selectTrimestre.value;
+
+  try {
+    if (valeurChoisie === 'annuel') {
+      // Moyenne annuelle : moyenne des 3 bulletins trimestriels déjà calculés
+      const anneeScolaire = classeCourante.classe.annee_scolaire;
+      const resultats = [];
+      for (const eleve of classeCourante.elevesClasse) {
+        const moyenne = await appelSupabase(`/rest/v1/rpc/calculer_moyenne_annuelle`, {
+          method: "POST",
+          body: JSON.stringify({ p_eleve_id: eleve.id, p_annee_scolaire: anneeScolaire })
+        });
+        resultats.push({ nom_complet: eleve.nom_complet, moyenne_generale: moyenne });
+      }
+      // Classement calculé côté client (pas encore stocké en base pour l'annuel)
+      resultats.sort((a,b) => (b.moyenne_generale ?? -1) - (a.moyenne_generale ?? -1));
+      let rangCourant = 0, dernierMoyenne = null;
+      resultats.forEach((r, i) => {
+        if (r.moyenne_generale !== dernierMoyenne) { rangCourant = i + 1; dernierMoyenne = r.moyenne_generale; }
+        r.rang = r.moyenne_generale != null ? rangCourant : null;
+      });
+
+      if (resultats.every(r => r.moyenne_generale == null)) {
+        statutEl.textContent = "Aucun résultat — calcule d'abord les 3 trimestres séparément.";
+        statutEl.className = "statut err";
+        return;
+      }
+
+      corpsEl.innerHTML = resultats.map(r => `
+        <tr>
+          <td class="centre">${r.rang ?? '—'}</td>
+          <td>${r.nom_complet}</td>
+          <td class="centre">${r.moyenne_generale != null ? r.moyenne_generale : '—'}</td>
+        </tr>
+      `).join('');
+      tableauEl.style.display = "table";
+      statutEl.textContent = `✅ Moyenne annuelle calculée pour ${resultats.length} élève(s)`;
+      statutEl.className = "statut ok";
+      return;
+    }
+
+    const resultats = await appelSupabase(`/rest/v1/rpc/calculer_bulletins_classe`, {
+      method: "POST",
+      body: JSON.stringify({ p_classe_id: classeCourante.classe.id, p_periode_id: parseInt(valeurChoisie) })
+    });
+
+    if (!resultats || resultats.length === 0) {
+      statutEl.textContent = "Aucun résultat — vérifie que des notes ont été saisies.";
+      statutEl.className = "statut err";
+      return;
+    }
+
+    corpsEl.innerHTML = resultats.map(r => `
+      <tr>
+        <td class="centre">${r.rang ?? '—'}</td>
+        <td>${r.nom_complet}</td>
+        <td class="centre">${r.moyenne_generale != null ? r.moyenne_generale : '—'}</td>
+      </tr>
+    `).join('');
+    tableauEl.style.display = "table";
+    statutEl.textContent = `✅ Moyennes et rang calculés pour ${resultats.length} élève(s)`;
+    statutEl.className = "statut ok";
+  } catch (e) {
+    statutEl.textContent = "❌ Erreur : " + e.message;
+    statutEl.className = "statut err";
+  }
+}
+
+// ===================== CONTRÔLE DE LA FENÊTRE DE SAISIE =====================
+
+let monEtablissementId = null;
+let toutesLesPeriodesControle = [];
+
+async function chargerControleSaisie(){
+  const blocEl = document.getElementById('statutSaisieActuelle');
+  try {
+    const etabs = await appelSupabase(`/rest/v1/etablissement?select=id,periode_active_id,evaluation_active,evaluation_active_2,saisie_ouverte,periode:periode_active_id(libelle,annee_scolaire)`);
+    const etab = etabs[0];
+    monEtablissementId = etab.id;
+
+    toutesLesPeriodesControle = await appelSupabase(`/rest/v1/periode?select=id,libelle,annee_scolaire&order=annee_scolaire.desc,id.asc`);
+
+    // Remplit le menu Année scolaire (valeurs distinctes)
+    const annees = [...new Set(toutesLesPeriodesControle.map(p => p.annee_scolaire))];
+    const selectAnnee = document.getElementById('selectAnneeControle');
+    selectAnnee.innerHTML = annees.map(a => `<option value="${a}">${a}</option>`).join('');
+
+    if (annees.length === 0) {
+      blocEl.innerHTML = "⚠️ Aucune année scolaire/trimestre configuré. Crée d'abord les trimestres dans Supabase.";
+      return;
+    }
+
+    // Statut actuel
+    if (etab.saisie_ouverte) {
+      blocEl.innerHTML = `🟢 <strong>Ouverte</strong> : ${etab.periode?.libelle || '?'} (${etab.periode?.annee_scolaire || '?'}) — Évaluation ${etab.evaluation_active}${etab.evaluation_active_2 ? ' et Évaluation ' + etab.evaluation_active_2 : ''}`;
+    } else if (etab.periode_active_id) {
+      blocEl.innerHTML = `🔴 <strong>Fermée</strong> — dernière : ${etab.periode?.libelle || '?'} (${etab.periode?.annee_scolaire || '?'}) — Évaluation ${etab.evaluation_active}`;
+    } else {
+      blocEl.innerHTML = "⚪ Aucune saisie n'a encore été autorisée.";
+    }
+
+    // Pré-sélectionne l'année actuellement active (ou la plus récente)
+    const anneeAPreselectionner = etab.periode?.annee_scolaire || annees[0];
+    selectAnnee.value = anneeAPreselectionner;
+    if (etab.evaluation_active) document.getElementById('selectEvaluationControle').value = etab.evaluation_active;
+    document.getElementById('selectEvaluation2Controle').value = etab.evaluation_active_2 || '';
+    mettreAJourTrimestreDeduit();
+
+  } catch (e) {
+    blocEl.innerHTML = "❌ Erreur : " + e.message;
+  }
+}
+
+// Déduit le trimestre à partir de l'évaluation choisie : éval 1-2 -> T1, 3-4 -> T2, 5-6 -> T3
+// Déduit le trimestre à partir de l'évaluation : éval 1-2 -> T1, 3-4 -> T2, 5-6 -> T3
+// On lit le numéro dans le libellé ("1er trimestre", "2e trimestre"...) plutôt que
+// de se fier à l'ordre de création en base, qui peut être trompeur.
+function numeroDuTrimestre(libelle){
+  const correspondance = String(libelle || '').match(/(\d+)/);
+  return correspondance ? parseInt(correspondance[1]) : null;
+}
+
+function trimestreCorrespondant(anneeScolaire, numeroEvaluation){
+  const numeroTrimestreVoulu = Math.ceil(numeroEvaluation / 2); // 1,1,2,2,3,3
+  const periodesDeLAnnee = toutesLesPeriodesControle.filter(p => p.annee_scolaire === anneeScolaire);
+
+  // 1) On cherche d'abord par le numéro écrit dans le libellé
+  const parLibelle = periodesDeLAnnee.find(p => numeroDuTrimestre(p.libelle) === numeroTrimestreVoulu);
+  if (parLibelle) return parLibelle;
+
+  // 2) Repli : ordre de création, si aucun libellé ne contient de numéro
+  const triees = [...periodesDeLAnnee].sort((a,b) => a.id - b.id);
+  return triees[numeroTrimestreVoulu - 1] || null;
+}
+
+function mettreAJourTrimestreDeduit(){
+  const annee = document.getElementById('selectAnneeControle').value;
+  const evaluation = parseInt(document.getElementById('selectEvaluationControle').value);
+  const trimestre = trimestreCorrespondant(annee, evaluation);
+  document.getElementById('trimestreDeduit').textContent = trimestre
+    ? `${trimestre.libelle} (${annee})`
+    : '⚠️ Aucun trimestre trouvé pour cette combinaison';
+}
+
+function onChangementAnneeControle(){
+  mettreAJourTrimestreDeduit();
+}
+
+function onChangementEvaluationControle(){
+  mettreAJourTrimestreDeduit();
+}
+
+async function ouvrirSaisieChoisie(){
+  const annee = document.getElementById('selectAnneeControle').value;
+  const evaluation = parseInt(document.getElementById('selectEvaluationControle').value);
+  const trimestre = trimestreCorrespondant(annee, evaluation);
+  const blocEl = document.getElementById('statutSaisieActuelle');
+
+  if (!trimestre) { blocEl.innerHTML = "⚠️ Aucun trimestre ne correspond à cette évaluation pour cette année."; return; }
+  const eval2 = document.getElementById('selectEvaluation2Controle').value ? parseInt(document.getElementById('selectEvaluation2Controle').value) : null;
+  if (eval2 && eval2 === evaluation) { blocEl.innerHTML = "⚠️ La 2e évaluation doit être différente de la première."; return; }
+  if (eval2 && Math.ceil(eval2/2) !== Math.ceil(evaluation/2)) { blocEl.innerHTML = "⚠️ Les deux évaluations doivent appartenir au même trimestre (1-2, 3-4 ou 5-6)."; return; }
+
+  try {
+    await appelSupabase(`/rest/v1/etablissement?id=eq.${monEtablissementId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ periode_active_id: trimestre.id, evaluation_active: evaluation, evaluation_active_2: eval2, saisie_ouverte: true })
+    });
+    await chargerControleSaisie();
+  } catch (e) {
+    blocEl.innerHTML = "❌ Erreur : " + e.message;
+  }
+}
+
+async function fermerSaisie(){
+  const blocEl = document.getElementById('statutSaisieActuelle');
+  try {
+    await appelSupabase(`/rest/v1/etablissement?id=eq.${monEtablissementId}`, {
+      method: "PATCH", body: JSON.stringify({ saisie_ouverte: false })
+    });
+    await chargerControleSaisie();
+  } catch (e) {
+    blocEl.innerHTML = "❌ Erreur : " + e.message;
+  }
+}
+
+async function reinitialiserNotesClasse(){
+  const statutEl = document.getElementById('statutReinit');
+  const nomClasse = classeCourante.classe.nom;
+  const elevesIds = classeCourante.elevesClasse.map(e => e.id);
+
+  const confirmation = confirm(
+    `⚠️ Ceci va supprimer DÉFINITIVEMENT toutes les notes et tous les bulletins calculés de "${nomClasse}" (${elevesIds.length} élève(s)).\n\nCette action est irréversible. Confirmer ?`
+  );
+  if (!confirmation) return;
+
+  statutEl.textContent = "Suppression en cours...";
+  statutEl.className = "statut";
+
+  try {
+    await appelSupabase(`/rest/v1/note?eleve_id=in.(${elevesIds.join(',') || 0})`, { method: "DELETE" });
+    await appelSupabase(`/rest/v1/bulletin?eleve_id=in.(${elevesIds.join(',') || 0})`, { method: "DELETE" });
+
+    document.getElementById('tableauMoyennes').style.display = 'none';
+    document.getElementById('corpsTableauMoyennes').innerHTML = '';
+    statutEl.textContent = `✅ Notes et bulletins de "${nomClasse}" réinitialisés`;
+    statutEl.className = "statut ok";
+    await chargerDashboard();
+  } catch (e) {
+    statutEl.textContent = "❌ Erreur : " + e.message;
+    statutEl.className = "statut err";
+  }
+}
+
+// ===================== RAPPORT DES SAISIES =====================
+
+async function ouvrirRapport(){
+  const selectAnnee = document.getElementById('selectAnneeRapport');
+  const annees = [...new Set(toutesLesPeriodesControle.map(p => p.annee_scolaire))];
+  selectAnnee.innerHTML = annees.map(a => `<option value="${a}">${a}</option>`).join('');
+  mettreAJourTrimestreDeduitRapport();
+  document.getElementById('tableauRapport').style.display = 'none';
+  document.getElementById('boutonPdfRapport').style.display = 'none';
+  document.getElementById('resumeRapport').textContent = '';
+  document.getElementById('statutRapport').textContent = '';
+  afficherEcran('ecranRapport');
+}
+
+function mettreAJourTrimestreDeduitRapport(){
+  const annee = document.getElementById('selectAnneeRapport').value;
+  const evaluation = parseInt(document.getElementById('selectEvaluationRapport').value);
+  const trimestre = trimestreCorrespondant(annee, evaluation);
+  document.getElementById('trimestreDeduitRapport').textContent = trimestre
+    ? `→ ${trimestre.libelle} (${annee})`
+    : '⚠️ Aucun trimestre trouvé pour cette combinaison';
+}
+
+function onChangementAnneeRapport(){ mettreAJourTrimestreDeduitRapport(); }
+function onChangementEvaluationRapport(){ mettreAJourTrimestreDeduitRapport(); }
+
+async function genererRapportSaisies(){
+  const statutEl = document.getElementById('statutRapport');
+  const annee = document.getElementById('selectAnneeRapport').value;
+  const evaluation = parseInt(document.getElementById('selectEvaluationRapport').value);
+  const trimestre = trimestreCorrespondant(annee, evaluation);
+
+  if (!trimestre) { statutEl.textContent = "⚠️ Aucun trimestre ne correspond à cette évaluation."; statutEl.className = "statut err"; return; }
+
+  statutEl.textContent = "Génération du rapport...";
+  statutEl.className = "statut";
+
+  try {
+    const resultats = await appelSupabase(`/rest/v1/rpc/rapport_saisies`, {
+      method: "POST",
+      body: JSON.stringify({ p_periode_id: trimestre.id, p_numero_evaluation: evaluation })
+    });
+
+    // Retardataires (Non commencé / En cours) en premier, Terminé en dernier
+    const priorite = { 'Non commencé': 0, 'En cours': 1, 'Terminé': 2 };
+    resultats.sort((a,b) => priorite[a.statut] - priorite[b.statut]);
+
+    const nbRetardataires = resultats.filter(r => r.statut !== 'Terminé').length;
+    document.getElementById('resumeRapport').innerHTML = nbRetardataires > 0
+      ? `⚠️ ${nbRetardataires} retardataire(s) sur ${resultats.length} affectation(s)`
+      : `✅ Toutes les saisies sont terminées (${resultats.length} affectation(s))`;
+
+    const badgeClasse = { 'Non commencé': 'badge-non-commence', 'En cours': 'badge-en-cours', 'Terminé': 'badge-termine' };
+
+    document.getElementById('corpsTableauRapport').innerHTML = resultats.map(r => `
+      <tr>
+        <td>${r.enseignant}</td>
+        <td>${r.classe}</td>
+        <td>${r.discipline}</td>
+        <td class="centre">${r.notes_saisies} / ${r.eleves_attendus}</td>
+        <td class="centre"><span class="badge ${badgeClasse[r.statut]}">${r.statut}</span></td>
+      </tr>
+    `).join('');
+    document.getElementById('tableauRapport').style.display = 'table';
+    document.getElementById('boutonPdfRapport').style.display = 'block';
+    document.getElementById('detailImpressionRapport').textContent =
+      `${trimestre.libelle} (${annee}) — Évaluation ${evaluation}`;
+    document.getElementById('dateImpressionRapport').textContent = new Date().toLocaleDateString('fr-FR', { year:'numeric', month:'long', day:'numeric' });
+
+    statutEl.textContent = "";
+  } catch (e) {
+    statutEl.textContent = "❌ Erreur : " + e.message;
+    statutEl.className = "statut err";
+  }
+}
+</script>
+
+</body>
+</html>

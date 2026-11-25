@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fiche de renseignement — Enseignant</title>
+<style>
+  :root{--vert:#1a5f3f; --vert-fonce:#134a31; --fond:#f6f7f5; --bordure:#ddd; --texte:#222; --erreur:#b3261e;}
+  *{box-sizing:border-box;}
+  body{font-family:"Segoe UI", Arial, sans-serif; background:var(--fond); margin:0; color:var(--texte);}
+  .app{max-width:760px; margin:0 auto; min-height:100vh; background:white; box-shadow:0 0 12px rgba(0,0,0,.06);}
+  header{background:var(--vert); color:white; padding:16px 20px; position:sticky; top:0; z-index:10;}
+  header h1{margin:0; font-size:16px; font-weight:600;}
+  .contenu{padding:18px;}
+  label{display:block; font-size:12.5px; color:#555; margin-top:10px; margin-bottom:3px;}
+  input, select{width:100%; padding:9px; font-size:14px; border:1px solid var(--bordure); border-radius:8px;}
+  input:disabled{background:#f0f0f0; color:#888;}
+  button{padding:11px 16px; font-size:14px; font-weight:600; background:var(--vert); color:white; border:none; border-radius:8px; cursor:pointer;}
+  button.secondaire{background:white; color:var(--vert); border:1px solid var(--vert);}
+  button.pleine-largeur{width:100%; margin-top:16px;}
+  .statut{font-size:13px; margin-top:10px; font-weight:600;}
+  .ok{color:var(--vert);} .err{color:var(--erreur);}
+  fieldset{border:1px solid var(--bordure); border-radius:10px; margin-top:16px; padding:10px 14px 14px;}
+  legend{font-weight:600; color:var(--vert-fonce); font-size:13px; padding:0 6px;}
+  .grille2{display:grid; grid-template-columns:1fr 1fr; gap:0 12px;}
+  #ecranConnexion, #ecranFiche{display:none;} .visible{display:block !important;}
+  .info-lecture-seule{background:#f0f3f1; padding:8px 10px; border-radius:8px; font-size:13px; margin-bottom:6px;}
+</style>
+</head>
+<body>
+
+<div class="app">
+  <header><h1>📋 Fiche de renseignement — Enseignant</h1></header>
+  <div class="contenu">
+
+    <div id="ecranConnexion" class="visible">
+      <label>Adresse email</label>
+      <input type="email" id="champEmail" autocomplete="username">
+      <label>Mot de passe</label>
+      <input type="password" id="champMotDePasse" autocomplete="current-password">
+      <button class="pleine-largeur" onclick="seConnecter()">Se connecter</button>
+      <div id="statutConnexion" class="statut"></div>
+    </div>
+
+    <div id="ecranFiche">
+      <div id="blocRecherche" style="display:none;">
+        <label>Rechercher un enseignant (Chef SSD)</label>
+        <select id="selectEnseignant" onchange="chargerFicheChoisie()"></select>
+      </div>
+      <div class="info-lecture-seule" id="infoIdentite"></div>
+
+      <form id="formulaireFiche"></form>
+
+      <button class="pleine-largeur" onclick="enregistrerFiche()">💾 Enregistrer</button>
+      <button class="secondaire pleine-largeur" onclick="deconnecter()">Se déconnecter</button>
+      <div id="statutFiche" class="statut"></div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+const SUPABASE_URL = "https://kagomgvojrzfqeeuvrrd.supabase.co";
+const SUPABASE_KEY = "sb_publishable_IFZsUMWgmZsUt6nEHfabdg_kh9ip7gh";
+let accessToken = null, refreshToken = null, monProfil = null, idEnCoursDedition = null;
+
+// Définition des sections et champs du formulaire — {clé DB, libellé, type}
+const SECTIONS = [
+  { titre: "Identité", champs: [
+    ["date_naissance","Date de naissance","date"], ["lieu_naissance","Lieu de naissance","text"],
+    ["sexe","Sexe","select:M,F"], ["ethnie","Ethnie","text"],
+    ["region","Région de résidence","text"], ["departement","Département de résidence","text"],
+    ["arrondissement","Arrondissement de résidence","text"], ["quartier","Quartier","text"],
+  ]},
+  { titre: "Filiation", champs: [
+    ["nom_pere","Nom du père","text"], ["nom_mere","Nom de la mère","text"],
+    ["region_origine","Région d'origine","text"], ["departement_origine","Département d'origine","text"],
+    ["arrondissement_origine","Arrondissement d'origine","text"],
+  ]},
+  { titre: "Situation familiale", champs: [
+    ["situation_matrimoniale","Situation matrimoniale (C/M/D/V)","text"], ["nombre_enfants","Nombre d'enfants","number"],
+    ["nom_conjoint","Nom du conjoint","text"], ["profession_conjoint","Profession du conjoint","text"],
+    ["poste_conjoint","Poste occupé par le conjoint","text"],
+  ]},
+  { titre: "Identification officielle", champs: [
+    ["matricule_professionnel","Matricule","text"], ["niu","NIU","text"],
+    ["numero_cni","Numéro CNI","text"], ["date_delivrance_cni","Date de délivrance CNI","date"],
+    ["lieu_delivrance_cni","Lieu de délivrance CNI","text"],
+  ]},
+  { titre: "Diplômes et recrutement", champs: [
+    ["diplome_entree","Diplôme d'entrée","text"], ["diplome_academique","Diplôme académique","text"],
+    ["diplome_professionnel","Diplôme professionnel","text"], ["date_entree_fonction_publique","Date d'entrée à la fonction publique","date"],
+    ["reference_acte_recrutement","Référence acte de recrutement","text"],
+  ]},
+  { titre: "Grade et carrière", champs: [
+    ["grade_solde","Grade solde","text"], ["grade_carriere","Grade carrière","text"],
+    ["indice_solde","Indice solde","text"], ["indice_carriere","Indice carrière","text"],
+    ["echelon_solde","Échelon solde","text"], ["echelon_carriere","Échelon carrière","text"],
+    ["classe_solde","Classe solde","text"], ["classe_carriere","Classe carrière","text"],
+    ["categorie_solde","Catégorie solde","text"], ["categorie_carriere","Catégorie carrière","text"],
+    ["corps","Corps","text"],
+  ]},
+  { titre: "Poste actuel", champs: [
+    ["statut_administratif","Statut","text"], ["poste_occupe","Poste occupé","text"],
+    ["rang_poste","Rang poste","text"], ["poste_occupe_precedemment","Poste occupé précédemment","text"],
+    ["date_affectation_promotion","Date d'affectation/promotion","date"], ["reference_texte_nomination","Réf. texte de nomination","text"],
+    ["situation_indemnitaire","Situation indemnitaire","text"], ["venant_de","Venant de","text"],
+    ["date_dernier_avancement","Date du dernier avancement","date"],
+  ]},
+  { titre: "Enseignement", champs: [
+    ["discipline_formation","Discipline de formation","text"], ["disciplines_enseignees_texte","Disciplines enseignées","text"],
+    ["quota_horaire","Quota horaire","text"],
+  ]},
+  { titre: "Contacts", champs: [
+    ["contact_whatsapp","Contact WhatsApp","text"],
+  ]},
+];
+
+async function appelSupabase(chemin, options = {}, dejaReessaye = false){
+  const res = await fetch(`${SUPABASE_URL}${chemin}`, {
+    ...options,
+    headers: { "apikey": SUPABASE_KEY, "Authorization": "Bearer " + accessToken, "Content-Type": "application/json", ...(options.headers||{}) }
+  });
+  const texte = await res.text();
+  const data = texte ? JSON.parse(texte) : null;
+  if (!res.ok) {
+    const message = data?.message || data?.error_description || "Erreur inconnue";
+    const sessionExpiree = /jwt expired|invalid jwt/i.test(message) || res.status === 401;
+    if (sessionExpiree && !dejaReessaye && refreshToken) {
+      const succes = await rafraichirToken();
+      if (succes) return appelSupabase(chemin, options, true);
+    }
+    throw new Error(message);
+  }
+  return data;
+}
+
+async function rafraichirToken(){
+  try {
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
+      method: "POST", headers: { "apikey": SUPABASE_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify({ refresh_token: refreshToken })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.access_token) return false;
+    accessToken = data.access_token; refreshToken = data.refresh_token;
+    planifierRafraichissement(data.expires_in);
+    return true;
+  } catch (e) { return false; }
+}
+let minuteurRafraichissement = null;
+function planifierRafraichissement(expiresIn){
+  if (minuteurRafraichissement) clearTimeout(minuteurRafraichissement);
+  const delai = Math.max((expiresIn - 120) * 1000, 10000);
+  minuteurRafraichissement = setTimeout(() => { rafraichirToken(); }, delai);
+}
+
+async function seConnecter(){
+  const email = document.getElementById('champEmail').value.trim();
+  const password = document.getElementById('champMotDePasse').value;
+  const statutEl = document.getElementById('statutConnexion');
+  statutEl.textContent = "Connexion..."; statutEl.className = "statut";
+  try {
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+      method: "POST", headers: { "apikey": SUPABASE_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.access_token) {
+      statutEl.textContent = "❌ " + (data.error_description || "Identifiants invalides"); statutEl.className = "statut err"; return;
+    }
+    accessToken = data.access_token; refreshToken = data.refresh_token;
+    planifierRafraichissement(data.expires_in);
+
+    const profils = await appelSupabase(`/rest/v1/rpc/mon_profil`, { method:"POST", body:"{}" });
+    monProfil = Array.isArray(profils) ? profils[0] : profils;
+
+    construireFormulaire();
+
+    if (monProfil.role === 'chef_ssd') {
+      document.getElementById('blocRecherche').style.display = 'block';
+      const enseignants = await appelSupabase(`/rest/v1/utilisateur?select=id,nom_complet&role=eq.enseignant&order=nom_complet.asc`);
+      document.getElementById('selectEnseignant').innerHTML =
+        '<option value="">— Choisir un enseignant —</option>' +
+        enseignants.map(e => `<option value="${e.id}">${e.nom_complet}</option>`).join('');
+    } else {
+      idEnCoursDedition = monProfil.id;
+      await chargerEtRemplirFiche(monProfil.id);
+    }
+
+    document.getElementById('ecranConnexion').classList.remove('visible');
+    document.getElementById('ecranFiche').classList.add('visible');
+  } catch (e) {
+    statutEl.textContent = "❌ " + e.message; statutEl.className = "statut err";
+  }
+}
+
+function deconnecter(){
+  accessToken = null; refreshToken = null; monProfil = null; idEnCoursDedition = null;
+  if (minuteurRafraichissement) clearTimeout(minuteurRafraichissement);
+  document.getElementById('ecranFiche').classList.remove('visible');
+  document.getElementById('ecranConnexion').classList.add('visible');
+}
+
+function construireFormulaire(){
+  const form = document.getElementById('formulaireFiche');
+  form.innerHTML = SECTIONS.map(section => `
+    <fieldset>
+      <legend>${section.titre}</legend>
+      <div class="grille2">
+        ${section.champs.map(([cle, libelle, type]) => {
+          if (type.startsWith('select:')) {
+            const options = type.split(':')[1].split(',');
+            return `<div><label>${libelle}</label><select id="champ_${cle}"><option value="">—</option>${options.map(o=>`<option value="${o}">${o}</option>`).join('')}</select></div>`;
+          }
+          return `<div><label>${libelle}</label><input type="${type}" id="champ_${cle}"></div>`;
+        }).join('')}
+      </div>
+    </fieldset>
+  `).join('');
+}
+
+async function chargerFicheChoisie(){
+  const id = document.getElementById('selectEnseignant').value;
+  if (!id) return;
+  idEnCoursDedition = parseInt(id);
+  await chargerEtRemplirFiche(idEnCoursDedition);
+}
+
+async function chargerEtRemplirFiche(id){
+  const statutEl = document.getElementById('statutFiche');
+  statutEl.textContent = "Chargement..."; statutEl.className = "statut";
+  try {
+    const lignes = await appelSupabase(`/rest/v1/utilisateur?select=*&id=eq.${id}`);
+    const fiche = lignes[0];
+    document.getElementById('infoIdentite').textContent = `${fiche.nom_complet} — ${fiche.email}`;
+
+    SECTIONS.forEach(section => section.champs.forEach(([cle]) => {
+      const el = document.getElementById(`champ_${cle}`);
+      if (el && fiche[cle] != null) el.value = fiche[cle];
+    }));
+    statutEl.textContent = "";
+  } catch (e) {
+    statutEl.textContent = "❌ " + e.message; statutEl.className = "statut err";
+  }
+}
+
+async function enregistrerFiche(){
+  const statutEl = document.getElementById('statutFiche');
+  if (!idEnCoursDedition) { statutEl.textContent = "⚠️ Choisis d'abord un enseignant."; statutEl.className = "statut err"; return; }
+
+  const corps = {};
+  SECTIONS.forEach(section => section.champs.forEach(([cle]) => {
+    const el = document.getElementById(`champ_${cle}`);
+    corps[cle] = el.value === '' ? null : el.value;
+  }));
+
+  statutEl.textContent = "Enregistrement..."; statutEl.className = "statut";
+  try {
+    await appelSupabase(`/rest/v1/utilisateur?id=eq.${idEnCoursDedition}`, { method: "PATCH", body: JSON.stringify(corps) });
+    statutEl.textContent = "✅ Fiche enregistrée"; statutEl.className = "statut ok";
+  } catch (e) {
+    statutEl.textContent = "❌ " + e.message; statutEl.className = "statut err";
+  }
+}
+</script>
+
+</body>
+</html>
