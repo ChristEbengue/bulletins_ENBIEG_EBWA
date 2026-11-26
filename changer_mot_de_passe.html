@@ -10,7 +10,13 @@ input{width:100%;padding:12px;border:1px solid #c5cfdd;border-radius:8px;font-si
 button{width:100%;margin-top:18px;padding:13px;border:0;border-radius:8px;background:#1f5fbf;color:#fff;font-size:16px;font-weight:600}
 button:disabled{background:#9aa8bd}.m{margin-top:14px;padding:10px;border-radius:8px;font-size:14px;display:none}
 .ok{background:#e3f6e8;color:#14682b}.er{background:#fde8e8;color:#9b1c1c}
-</style></head><body><div class="c">
+</style><link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1F5FBF">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Bulletins">
+</head><body><div class="c">
 <h1>🔐 Changer mon mot de passe</h1><p class="s">ENIEGB Ebolowa — Bulletins</p>
 <label>Mon e-mail</label><input id="e" type="email" autocomplete="username">
 <label>Mot de passe actuel (celui reçu)</label><input id="a" type="password" autocomplete="current-password">
@@ -40,4 +46,5 @@ async function go(){
  }catch(err){msg(err.message)}
  $("b").disabled=false;
 }
-</script></body></html>
+</script><script>if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){});});}</script>
+</body></html>

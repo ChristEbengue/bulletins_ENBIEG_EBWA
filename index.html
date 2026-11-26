@@ -12,7 +12,13 @@ a.btn{display:block;text-align:center;text-decoration:none;padding:14px;border-r
 a.btn.sec{background:#fff;color:#1f5fbf;border:2px solid #1f5fbf}
 ol{margin:0;padding-left:20px;font-size:14px;line-height:1.7}
 footer{text-align:center;font-size:12px;color:#6b7a90;margin:18px 0}
-</style></head><body><div class="w">
+</style><link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1F5FBF">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Bulletins">
+</head><body><div class="w">
 <header><h1>📘 Bulletins de notes</h1><p>École Normale d'Instituteurs de l'Enseignement Général Bilingue d'Ebolowa</p></header>
 
 <div class="card"><h2>✍️ Saisir mes notes</h2>
@@ -31,4 +37,5 @@ footer{text-align:center;font-size:12px;color:#6b7a90;margin:18px 0}
 <li>Attendez « ✅ Enregistrée » pour chaque élève.</li></ol>
 <p style="margin-top:10px">Si l'écran est verrouillé, la saisie n'est pas encore ouverte par le Chef SSD.</p></div>
 <footer>ENIEGB Ebolowa · Service de la Scolarité, de la Surveillance et de la Discipline</footer>
-</div></body></html>
+</div><script>if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){});});}</script>
+</body></html>

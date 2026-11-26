@@ -62,6 +62,7 @@
     cursor:pointer;
   }
   button:active{background:var(--vert-fonce);}
+  button:disabled{background:#ccc !important;color:#888 !important;border-color:#ccc !important;cursor:not-allowed;}
   button.secondaire{
     background:white;
     color:var(--vert);
@@ -144,6 +145,12 @@
     margin-bottom:8px;
   }
 </style>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1F5FBF">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Bulletins">
 </head>
 <body>
 
@@ -163,17 +170,40 @@
       <input type="password" id="champMotDePasse" placeholder="••••••••" autocomplete="current-password">
       <button onclick="seConnecter()">Se connecter</button>
       <div id="statutConnexion" class="statut"></div>
+      <details style="margin-top:18px;border-top:1px solid #ddd;padding-top:12px;">
+        <summary style="cursor:pointer;color:#1f5fbf;font-weight:600;">🔐 Changer mon mot de passe</summary>
+        <p style="font-size:13px;color:#666;">Entrez votre e-mail et votre mot de passe actuel ci-dessus, puis le nouveau mot de passe ici.</p>
+        <input type="password" id="champNouveauMdp" placeholder="Nouveau mot de passe (8 caractères min.)" autocomplete="new-password">
+        <input type="password" id="champNouveauMdp2" placeholder="Répéter le nouveau mot de passe" autocomplete="new-password" style="margin-top:8px;">
+        <button class="secondaire" onclick="changerMotDePasse()">Enregistrer le nouveau mot de passe</button>
+        <div id="statutMdp" class="statut"></div>
+      </details>
     </div>
 
     <!-- ÉCRAN 2 : CHOIX DE LA CLASSE/MATIÈRE -->
     <div id="ecranChoixClasse">
       <div id="bienvenue" class="entete-classe"></div>
-      <label>Choisis une classe et une matière</label>
-      <select id="selectAffectation" onchange="chargerEleves()">
-        <option value="">— Sélectionner —</option>
-      </select>
-      <button class="secondaire" onclick="deconnecter()">Se déconnecter</button>
-      <div id="statutAffectations" class="statut"></div>
+
+      <div id="blocFermee" style="display:none;text-align:center;padding:24px 10px;">
+        <div style="font-size:32px;">🔒</div>
+        <p style="font-weight:600;color:#b3261e;">La saisie des notes n'est pas ouverte actuellement.</p>
+        <p style="font-size:13px;color:#666;">Attends l'autorisation du Chef SSD pour pouvoir saisir des notes.</p>
+        <button class="secondaire" onclick="deconnecter()">Se déconnecter</button>
+      </div>
+
+      <div id="blocOuverte" style="display:none;">
+        <div id="entetePeriodeActive" style="background:#e3f2e9;color:#134a31;padding:8px 10px;border-radius:8px;font-size:13px;font-weight:600;margin-bottom:10px;"></div>
+        <div id="blocChoixEvaluation" style="display:none;">
+          <label>Évaluation à saisir</label>
+          <select id="selectEvalSaisie" onchange="fenetreActive.numero_evaluation=parseInt(this.value)"></select>
+        </div>
+        <label>Choisis une classe et une matière</label>
+        <select id="selectAffectation" onchange="chargerEleves()">
+          <option value="">— Sélectionner —</option>
+        </select>
+        <button class="secondaire" onclick="deconnecter()">Se déconnecter</button>
+        <div id="statutAffectations" class="statut"></div>
+      </div>
     </div>
 
     <!-- ÉCRAN 3 : SAISIE DES NOTES -->
@@ -203,6 +233,10 @@ function afficherEcran(id){
     document.getElementById(e).classList.remove('visible');
   });
   document.getElementById(id).classList.add('visible');
+}
+
+function retourChoixClasse(){
+  afficherEcran('ecranChoixClasse');
 }
 
 async function appelSupabase(chemin, options = {}, dejaReessaye = false){
@@ -283,7 +317,7 @@ async function seConnecter(){
     document.getElementById('bienvenue').textContent =
       `Connecté : ${data.user.email} (${monProfil.role})`;
 
-    await chargerAffectations();
+    await chargerFenetreActiveEtAffectations();
     afficherEcran('ecranChoixClasse');
   } catch (e) {
     statutEl.textContent = "❌ Erreur : " + e.message;
@@ -299,6 +333,40 @@ function deconnecter(){
   afficherEcran('ecranConnexion');
 }
 
+let fenetreActive = null; // { periode_id, numero_evaluation, libellePeriode }
+
+async function chargerFenetreActiveEtAffectations(){
+  const etabs = await appelSupabase(`/rest/v1/etablissement?select=periode_active_id,evaluation_active,evaluation_active_2,saisie_ouverte,periode:periode_active_id(libelle,annee_scolaire)`);
+  const etab = etabs[0];
+
+  if (!etab.saisie_ouverte || !etab.periode_active_id) {
+    document.getElementById('blocFermee').style.display = 'block';
+    document.getElementById('blocOuverte').style.display = 'none';
+    return;
+  }
+
+  fenetreActive = {
+    periode_id: etab.periode_active_id,
+    numero_evaluation: etab.evaluation_active,
+    evaluations: [etab.evaluation_active, etab.evaluation_active_2].filter(Boolean),
+    libellePeriode: etab.periode?.libelle || ''
+  };
+
+  document.getElementById('blocFermee').style.display = 'none';
+  document.getElementById('blocOuverte').style.display = 'block';
+  document.getElementById('entetePeriodeActive').textContent =
+    `📝 Saisie ouverte : ${fenetreActive.libellePeriode} — ` + fenetreActive.evaluations.map(n => 'Évaluation ' + n).join(' et ');
+  const blocEval = document.getElementById('blocChoixEvaluation');
+  if (fenetreActive.evaluations.length > 1) {
+    const sel = document.getElementById('selectEvalSaisie');
+    sel.innerHTML = fenetreActive.evaluations.map(n => `<option value="${n}">Évaluation ${n}</option>`).join('');
+    sel.value = fenetreActive.numero_evaluation;
+    blocEval.style.display = 'block';
+  } else { blocEval.style.display = 'none'; }
+
+  await chargerAffectations();
+}
+
 async function chargerAffectations(){
   const statutEl = document.getElementById('statutAffectations');
   statutEl.textContent = "Chargement des classes...";
@@ -306,7 +374,7 @@ async function chargerAffectations(){
   try {
     // RLS filtre automatiquement sur l'enseignant connecté
     affectations = await appelSupabase(
-      `/rest/v1/affectation_enseignant?select=id,classe_id,discipline_id,classe:classe_id(nom),discipline:discipline_id(nom_fr,nom_en)`
+      `/rest/v1/affectation_enseignant?select=id,classe_id,discipline_id,classe:classe_id(nom,annee_scolaire),discipline:discipline_id(nom_fr,nom_en)`
     );
     const select = document.getElementById('selectAffectation');
     select.innerHTML = '<option value="">— Sélectionner —</option>';
@@ -326,17 +394,15 @@ async function chargerAffectations(){
   }
 }
 
-function retourChoixClasse(){
-  afficherEcran('ecranChoixClasse');
-}
-
 async function chargerEleves(){
   const index = document.getElementById('selectAffectation').value;
   if (index === "") return;
   affectationCourante = affectations[index];
+  const periodeId = fenetreActive.periode_id;
+  const numeroEvaluation = fenetreActive.numero_evaluation;
 
   document.getElementById('enteteSaisie').textContent =
-    `${affectationCourante.classe?.nom || '?'} — ${affectationCourante.discipline?.nom_fr || '?'}`;
+    `${affectationCourante.classe?.nom || '?'} — ${affectationCourante.discipline?.nom_fr || '?'} — ${fenetreActive.libellePeriode} — Évaluation ${numeroEvaluation}`;
 
   const statutEl = document.getElementById('statutEleves');
   const listeEl = document.getElementById('listeEleves');
@@ -350,7 +416,7 @@ async function chargerEleves(){
     );
 
     const notes = await appelSupabase(
-      `/rest/v1/note?select=*&discipline_id=eq.${affectationCourante.discipline_id}&eleve_id=in.(${eleves.map(e=>e.id).join(',') || 0})`
+      `/rest/v1/note?select=*&discipline_id=eq.${affectationCourante.discipline_id}&periode_id=eq.${periodeId}&numero_evaluation=eq.${numeroEvaluation}&eleve_id=in.(${eleves.map(e=>e.id).join(',') || 0})`
     );
     notesExistantes = {};
     notes.forEach(n => { notesExistantes[n.eleve_id] = n; });
@@ -375,15 +441,21 @@ async function chargerEleves(){
         <div class="ligne-note">
           <input type="number" min="0" max="20" step="0.5" id="note-${eleve.id}"
                  value="${noteExistante ? noteExistante.note_sur_20 : ''}"
+                 onkeydown="return filtrerTouchesNote(event)"
+                 oninput="validerSaisieNote(${eleve.id})"
                  ${noteExistante?.verrouillee ? 'disabled' : ''}>
           <span class="sur20">/ 20</span>
           <span class="badge-etat ${noteExistante ? 'badge-enregistre' : 'badge-nonenregistre'}" id="badge-${eleve.id}">
             ${noteExistante?.verrouillee ? 'Verrouillée' : (noteExistante ? 'Enregistrée' : 'Non enregistrée')}
           </span>
         </div>
+        <input type="text" id="competence-${eleve.id}" placeholder="Compétence évaluée (optionnel)"
+               style="margin-top:6px;"
+               value="${noteExistante?.competence_evaluee || ''}"
+               ${noteExistante?.verrouillee ? 'disabled' : ''}>
         <textarea id="appreciation-${eleve.id}" placeholder="Appréciation (optionnel)"
                   ${noteExistante?.verrouillee ? 'disabled' : ''}>${noteExistante?.appreciation_enseignant || ''}</textarea>
-        <button onclick="enregistrerNote(${eleve.id})" ${noteExistante?.verrouillee ? 'disabled' : ''}>
+        <button id="bouton-${eleve.id}" onclick="enregistrerNote(${eleve.id})" ${noteExistante?.verrouillee ? 'disabled' : ''}>
           ${noteExistante ? 'Mettre à jour' : 'Enregistrer'}
         </button>
         <div class="statut" id="statutNote-${eleve.id}"></div>
@@ -398,14 +470,59 @@ async function chargerEleves(){
   }
 }
 
+// Bloque à la frappe toute touche qui n'est pas un chiffre, un point, ou une touche de contrôle.
+// Interdit explicitement le signe moins (pas de notes négatives) et les lettres/caractères spéciaux.
+function filtrerTouchesNote(event){
+  const touchesAutorisees = ['Backspace','Delete','Tab','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','.'];
+  if (touchesAutorisees.includes(event.key)) return true;
+  if (/^[0-9]$/.test(event.key)) return true;
+  event.preventDefault();
+  return false;
+}
+
+// Valide instantanément la note pendant la frappe (0 à 20, un seul point décimal)
+function validerSaisieNote(eleveId){
+  const champ = document.getElementById(`note-${eleveId}`);
+  const statutEl = document.getElementById(`statutNote-${eleveId}`);
+  const boutonEl = document.getElementById(`bouton-${eleveId}`);
+  const valeurBrute = champ.value;
+
+  const estNumerique = /^[0-9]+(\.[0-9]+)?$/.test(valeurBrute) || valeurBrute === '';
+  const valeur = parseFloat(valeurBrute);
+
+  if (valeurBrute !== '' && (!estNumerique || isNaN(valeur))) {
+    statutEl.textContent = "⚠️ Seuls les chiffres sont autorisés (pas de lettres ni de caractères spéciaux).";
+    statutEl.className = "statut err";
+    champ.style.borderColor = "var(--erreur)";
+    boutonEl.disabled = true;
+  } else if (valeur < 0) {
+    statutEl.textContent = "⚠️ Une note négative n'est pas autorisée.";
+    statutEl.className = "statut err";
+    champ.style.borderColor = "var(--erreur)";
+    boutonEl.disabled = true;
+  } else if (valeur > 20) {
+    statutEl.textContent = "⚠️ La note ne peut pas dépasser 20.";
+    statutEl.className = "statut err";
+    champ.style.borderColor = "var(--erreur)";
+    boutonEl.disabled = true;
+  } else {
+    statutEl.textContent = "";
+    champ.style.borderColor = "";
+    boutonEl.disabled = false;
+  }
+}
+
 async function enregistrerNote(eleveId){
-  const valeur = document.getElementById(`note-${eleveId}`).value;
+  const valeurBrute = document.getElementById(`note-${eleveId}`).value;
+  const estNumerique = /^[0-9]+(\.[0-9]+)?$/.test(valeurBrute);
+  const valeur = parseFloat(valeurBrute);
   const appreciation = document.getElementById(`appreciation-${eleveId}`).value;
+  const competence = document.getElementById(`competence-${eleveId}`).value;
   const statutEl = document.getElementById(`statutNote-${eleveId}`);
   const badgeEl = document.getElementById(`badge-${eleveId}`);
 
-  if (valeur === "" || isNaN(valeur) || valeur < 0 || valeur > 20) {
-    statutEl.textContent = "⚠️ Entre une note valide entre 0 et 20.";
+  if (valeurBrute === "" || !estNumerique || isNaN(valeur) || valeur < 0 || valeur > 20) {
+    statutEl.textContent = "⚠️ Entre une note valide entre 0 et 20 (chiffres uniquement).";
     statutEl.className = "statut err";
     return;
   }
@@ -421,6 +538,7 @@ async function enregistrerNote(eleveId){
         body: JSON.stringify({
           note_sur_20: parseFloat(valeur),
           appreciation_enseignant: appreciation,
+          competence_evaluee: competence,
           modifie_le: new Date().toISOString()
         })
       });
@@ -432,8 +550,11 @@ async function enregistrerNote(eleveId){
           eleve_id: eleveId,
           discipline_id: affectationCourante.discipline_id,
           enseignant_id: monProfil.id,
+          periode_id: fenetreActive.periode_id,
+          numero_evaluation: fenetreActive.numero_evaluation,
           note_sur_20: parseFloat(valeur),
-          appreciation_enseignant: appreciation
+          appreciation_enseignant: appreciation,
+          competence_evaluee: competence
         })
       });
       notesExistantes[eleveId] = Array.isArray(inseree) ? inseree[0] : inseree;
@@ -447,7 +568,33 @@ async function enregistrerNote(eleveId){
     statutEl.className = "statut err";
   }
 }
+
+async function changerMotDePasse(){
+  const st=document.getElementById("statutMdp");
+  const email=document.getElementById("champEmail").value.trim();
+  const ancien=document.getElementById("champMotDePasse").value;
+  const n1=document.getElementById("champNouveauMdp").value;
+  const n2=document.getElementById("champNouveauMdp2").value;
+  if(!email||!ancien){st.textContent="Entrez d'abord votre e-mail et votre mot de passe actuel.";return;}
+  if(n1.length<8){st.textContent="Le nouveau mot de passe doit avoir au moins 8 caractères.";return;}
+  if(n1!==n2){st.textContent="Les deux nouveaux mots de passe sont différents.";return;}
+  if(n1===ancien){st.textContent="Le nouveau mot de passe doit être différent de l'ancien.";return;}
+  st.textContent="Enregistrement…";
+  try{
+    let r=await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`,{method:"POST",headers:{"apikey":SUPABASE_KEY,"Content-Type":"application/json"},body:JSON.stringify({email,password:ancien})});
+    let d=await r.json();
+    if(!r.ok){st.textContent="❌ E-mail ou mot de passe actuel incorrect.";return;}
+    r=await fetch(`${SUPABASE_URL}/auth/v1/user`,{method:"PUT",headers:{"apikey":SUPABASE_KEY,"Authorization":"Bearer "+d.access_token,"Content-Type":"application/json"},body:JSON.stringify({password:n1})});
+    d=await r.json();
+    if(!r.ok){st.textContent="❌ "+(d.msg||d.message||"Échec du changement.");return;}
+    st.textContent="✅ Mot de passe changé. Connectez-vous avec le nouveau.";
+    document.getElementById("champMotDePasse").value="";
+    document.getElementById("champNouveauMdp").value="";
+    document.getElementById("champNouveauMdp2").value="";
+  }catch(e){st.textContent="❌ Problème de connexion internet.";}
+}
 </script>
 
+<script>if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){});});}</script>
 </body>
 </html>
