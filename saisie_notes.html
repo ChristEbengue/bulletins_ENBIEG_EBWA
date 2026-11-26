@@ -433,6 +433,7 @@ async function chargerEleves(){
 
     eleves.forEach(eleve => {
       const noteExistante = notesExistantes[eleve.id];
+      const estNC = !!(noteExistante && noteExistante.non_classe);
       const div = document.createElement('div');
       div.className = "carte-eleve";
       div.innerHTML = `
@@ -440,15 +441,20 @@ async function chargerEleves(){
         <div class="matricule">${eleve.matricule || ''}</div>
         <div class="ligne-note">
           <input type="number" min="0" max="20" step="0.5" id="note-${eleve.id}"
-                 value="${noteExistante ? noteExistante.note_sur_20 : ''}"
+                 value="${noteExistante && noteExistante.note_sur_20 != null ? noteExistante.note_sur_20 : ''}"
                  onkeydown="return filtrerTouchesNote(event)"
                  oninput="validerSaisieNote(${eleve.id})"
-                 ${noteExistante?.verrouillee ? 'disabled' : ''}>
+                 ${(noteExistante?.verrouillee || estNC) ? 'disabled' : ''}>
           <span class="sur20">/ 20</span>
           <span class="badge-etat ${noteExistante ? 'badge-enregistre' : 'badge-nonenregistre'}" id="badge-${eleve.id}">
-            ${noteExistante?.verrouillee ? 'Verrouillée' : (noteExistante ? 'Enregistrée' : 'Non enregistrée')}
+            ${noteExistante?.verrouillee ? 'Verrouillée' : (noteExistante ? (estNC ? 'Enregistrée (NC)' : 'Enregistrée') : 'Non enregistrée')}
           </span>
         </div>
+        <label style="display:flex;align-items:center;gap:8px;margin-top:8px;font-size:14px;">
+          <input type="checkbox" id="nc-${eleve.id}" style="width:auto;margin:0;" ${estNC ? 'checked' : ''}
+                 onchange="basculerNC(${eleve.id})" ${noteExistante?.verrouillee ? 'disabled' : ''}>
+          Non classé (NC) dans cette évaluation
+        </label>
         <input type="text" id="competence-${eleve.id}" placeholder="Compétence évaluée (optionnel)"
                style="margin-top:6px;"
                value="${noteExistante?.competence_evaluee || ''}"
@@ -478,6 +484,23 @@ function filtrerTouchesNote(event){
   if (/^[0-9]$/.test(event.key)) return true;
   event.preventDefault();
   return false;
+}
+
+// Coche / décoche « Non classé » : le champ note est vidé et bloqué quand NC est coché
+function basculerNC(eleveId){
+  const cb = document.getElementById(`nc-${eleveId}`);
+  const champ = document.getElementById(`note-${eleveId}`);
+  const statutEl = document.getElementById(`statutNote-${eleveId}`);
+  const boutonEl = document.getElementById(`bouton-${eleveId}`);
+  if (cb.checked) {
+    champ.value = '';
+    champ.disabled = true;
+    champ.style.borderColor = "";
+    statutEl.textContent = "";
+    boutonEl.disabled = false;
+  } else {
+    champ.disabled = false;
+  }
 }
 
 // Valide instantanément la note pendant la frappe (0 à 20, un seul point décimal)
@@ -520,8 +543,9 @@ async function enregistrerNote(eleveId){
   const competence = document.getElementById(`competence-${eleveId}`).value;
   const statutEl = document.getElementById(`statutNote-${eleveId}`);
   const badgeEl = document.getElementById(`badge-${eleveId}`);
+  const nc = document.getElementById(`nc-${eleveId}`).checked;
 
-  if (valeurBrute === "" || !estNumerique || isNaN(valeur) || valeur < 0 || valeur > 20) {
+  if (!nc && (valeurBrute === "" || !estNumerique || isNaN(valeur) || valeur < 0 || valeur > 20)) {
     statutEl.textContent = "⚠️ Entre une note valide entre 0 et 20 (chiffres uniquement).";
     statutEl.className = "statut err";
     return;
@@ -536,7 +560,8 @@ async function enregistrerNote(eleveId){
       await appelSupabase(`/rest/v1/note?id=eq.${existante.id}`, {
         method: "PATCH",
         body: JSON.stringify({
-          note_sur_20: parseFloat(valeur),
+          note_sur_20: nc ? null : parseFloat(valeur),
+          non_classe: nc,
           appreciation_enseignant: appreciation,
           competence_evaluee: competence,
           modifie_le: new Date().toISOString()
@@ -552,16 +577,18 @@ async function enregistrerNote(eleveId){
           enseignant_id: monProfil.id,
           periode_id: fenetreActive.periode_id,
           numero_evaluation: fenetreActive.numero_evaluation,
-          note_sur_20: parseFloat(valeur),
+          note_sur_20: nc ? null : parseFloat(valeur),
+          non_classe: nc,
           appreciation_enseignant: appreciation,
           competence_evaluee: competence
         })
       });
       notesExistantes[eleveId] = Array.isArray(inseree) ? inseree[0] : inseree;
     }
-    statutEl.textContent = "✅ Enregistrée";
+    if (notesExistantes[eleveId]) { notesExistantes[eleveId].non_classe = nc; notesExistantes[eleveId].note_sur_20 = nc ? null : parseFloat(valeur); }
+    statutEl.textContent = nc ? "✅ Enregistré : non classé (NC)" : "✅ Enregistrée";
     statutEl.className = "statut ok";
-    badgeEl.textContent = "Enregistrée";
+    badgeEl.textContent = nc ? "Enregistrée (NC)" : "Enregistrée";
     badgeEl.className = "badge-etat badge-enregistre";
   } catch (e) {
     statutEl.textContent = "❌ Erreur : " + e.message;

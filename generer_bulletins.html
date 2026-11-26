@@ -269,12 +269,18 @@ async function chargerDonneesClasse(classeId, periodeId){
 
   // Moyenne par élève et par discipline (moyenne des notes du trimestre choisi, ou de l'année entière en mode annuel)
   function moyenneEleveDiscipline(eleveId, disciplineId){
-    const notesConcernees = notes.filter(n => n.eleve_id === eleveId && n.discipline_id === disciplineId);
+    // Les notes « non classé » (note vide) sont ignorées : la note du trimestre est celle de l'autre évaluation
+    const notesConcernees = notes.filter(n => n.eleve_id === eleveId && n.discipline_id === disciplineId && n.note_sur_20 != null);
     if (notesConcernees.length === 0) return null;
     return notesConcernees.reduce((s,n)=>s+parseFloat(n.note_sur_20),0) / notesConcernees.length;
   }
 
   // Min/Max par discipline sur toute la classe
+  // Non classé dans la discipline : il a au moins une ligne « NC » et aucune note chiffrée
+  function estNonClasse(eleveId, disciplineId){
+    const lignes = notes.filter(n => n.eleve_id === eleveId && n.discipline_id === disciplineId);
+    return lignes.length > 0 && lignes.some(n => n.non_classe) && !lignes.some(n => n.note_sur_20 != null);
+  }
   const minMaxParDiscipline = {};
   disciplines.forEach(d => {
     const valeurs = eleves.map(e => moyenneEleveDiscipline(e.id, d.discipline_id)).filter(v => v !== null);
@@ -295,11 +301,11 @@ async function chargerDonneesClasse(classeId, periodeId){
     ? (await appelSupabase(`/rest/v1/utilisateur?select=nom_complet&id=eq.${classe.prof_principal_id}`))[0]?.nom_complet
     : '';
 
-  return { classe, eleves, disciplines, notes, bulletins, comportements, etablissement: etablissements[0], moyenneEleveDiscipline, minMaxParDiscipline, statsClasse, profPrincipal, libellePeriode };
+  return { classe, eleves, disciplines, notes, bulletins, comportements, etablissement: etablissements[0], moyenneEleveDiscipline, estNonClasse, minMaxParDiscipline, statsClasse, profPrincipal, libellePeriode };
 }
 
 function construireBulletinHTML(eleve, contexte){
-  const { classe, disciplines, notes, bulletins, comportements, etablissement, moyenneEleveDiscipline, minMaxParDiscipline, statsClasse, profPrincipal, libellePeriode } = contexte;
+  const { classe, disciplines, notes, bulletins, comportements, etablissement, moyenneEleveDiscipline, estNonClasse, minMaxParDiscipline, statsClasse, profPrincipal, libellePeriode } = contexte;
   const bulletin = bulletins.find(b => b.eleve_id === eleve.id) || {};
   const comportement = comportements.find(c => c.eleve_id === eleve.id) || {};
 
@@ -315,6 +321,7 @@ function construireBulletinHTML(eleve, contexte){
   let totalCoef = 0, totalGeneral = 0;
   const lignesDisciplines = disciplines.map(d => {
     const note = moyenneEleveDiscipline(eleve.id, d.discipline_id);
+    const nc = note === null && estNonClasse(eleve.id, d.discipline_id);
     const mxcoef = note !== null ? note * d.coefficient : null;
     if (note !== null) { totalCoef += d.coefficient; totalGeneral += mxcoef; }
     const minmax = minMaxParDiscipline[d.discipline_id];
@@ -324,10 +331,10 @@ function construireBulletinHTML(eleve, contexte){
       <tr>
         <td class="subject-name">${d.nom_fr}<span class="en">${d.nom_en}</span><span class="teacher">${d.enseignants.join(' & ')}</span></td>
         <td style="font-size:6.2pt;">${competence || ''}</td>
-        <td class="num">${note !== null ? formatNombre(note) : '—'}</td>
+        <td class="num">${note !== null ? formatNombre(note) : (nc ? 'NC' : '—')}</td>
         <td class="num">${d.coefficient}</td>
         <td class="num">${mxcoef !== null ? formatNombre(mxcoef) : '—'}</td>
-        <td class="num">${calculerCote(note)}</td>
+        <td class="num">${nc ? 'NC' : calculerCote(note)}</td>
         <td class="num">${minmax ? `[${formatNombre(minmax.min)}-${formatNombre(minmax.max)}]` : '—'}</td>
         <td style="font-size:6.2pt;">${appreciation || ''}</td>
       </tr>`;
