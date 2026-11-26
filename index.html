@@ -23,11 +23,11 @@ footer{text-align:center;font-size:12px;color:#6b7a90;margin:18px 0}
 
 <div class="card"><h2>✍️ Saisir mes notes</h2>
 <p>Connectez-vous avec votre e-mail et votre mot de passe, puis choisissez votre classe et votre matière.</p>
-<a class="btn" href="saisie_notes.html">Ouvrir la saisie des notes</a></div>
+<a class="btn lien-frais" href="saisie_notes.html">Ouvrir la saisie des notes</a></div>
 
 <div class="card"><h2>🔐 Première connexion ?</h2>
 <p>Changez d'abord le mot de passe que le Chef SSD vous a remis.</p>
-<a class="btn sec" href="changer_mot_de_passe.html">Changer mon mot de passe</a></div>
+<a class="btn sec lien-frais" href="changer_mot_de_passe.html">Changer mon mot de passe</a></div>
 
 <div class="card"><h2>Comment saisir une note</h2>
 <ol><li>Connectez-vous (e-mail + mot de passe).</li>
@@ -37,5 +37,13 @@ footer{text-align:center;font-size:12px;color:#6b7a90;margin:18px 0}
 <li>Attendez « ✅ Enregistrée » pour chaque élève.</li></ol>
 <p style="margin-top:10px">Si l'écran est verrouillé, la saisie n'est pas encore ouverte par le Chef SSD.</p></div>
 <footer>ENIEGB Ebolowa · Service de la Scolarité, de la Surveillance et de la Discipline</footer>
-</div><script>if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){});});}</script>
+</div><script>
+// Chaque clic ajoute un numéro unique au lien : le téléphone recharge toujours la dernière version de la page
+document.querySelectorAll("a.lien-frais").forEach(function(a){
+  var base=a.getAttribute("href");
+  a.addEventListener("click",function(){a.href=base+"?v="+Date.now();});
+  a.addEventListener("touchstart",function(){a.href=base+"?v="+Date.now();},{passive:true});
+});
+</script>
+<script>if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){});});}</script>
 </body></html>
