@@ -68,13 +68,22 @@
   .badge-en-cours{background:#fdf3e3; color:var(--orange);}
   .badge-termine{background:#e3f2e9; color:var(--vert-fonce);}
 
-  #ecranConnexion, #ecranDashboard, #ecranDetailClasse, #ecranRapport{display:none;}
+  #ecranConnexion, #ecranDashboard, #ecranDetailClasse, #ecranRapport, #ecranStats{display:none;}
+  #enteteImpressionStats{display:none;}
+  .barre{background:#eee;border-radius:6px;height:10px;min-width:70px;overflow:hidden;}
+  .barre>div{height:100%;}
+  .pc-rouge{color:#c0392b;font-weight:700;} .pc-orange{color:#d9822b;font-weight:700;} .pc-vert{color:#1e7a4c;font-weight:700;}
+  .bg-rouge{background:#c0392b;} .bg-orange{background:#e8a33d;} .bg-vert{background:#2e9e66;}
   .visible{display:block !important;}
   #enteteImpressionRapport{display:none;}
   @media print{
     body *{visibility:hidden;}
-    #ecranRapport, #ecranRapport *{visibility:visible;}
-    #ecranRapport{position:absolute; top:0; left:0; width:100%; padding:10mm;}
+    #ecranRapport, #ecranRapport *, #ecranStats, #ecranStats *{visibility:visible;}
+    #ecranRapport, #ecranStats{position:absolute; top:0; left:0; width:100%; padding:10mm;}
+    #enteteImpressionStats{display:block !important; margin-bottom:14px;}
+    #enteteImpressionStats h1{font-size:16px;margin:0 0 4px 0;}
+    #enteteImpressionStats p{font-size:11px;color:#555;margin:2px 0;}
+    .barre{border:1px solid #bbb;} .bg-rouge,.bg-orange,.bg-vert,.badge{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
     button, .lien-retour, #selectAnneeRapport, #selectEvaluationRapport, label{display:none !important;}
     #enteteImpressionRapport{display:block !important; margin-bottom:14px;}
     #enteteImpressionRapport h1{font-size:16px;margin:0 0 4px 0;}
@@ -155,6 +164,7 @@
       </div>
       <label style="margin-top:20px;">Classes — progression des saisies</label>
       <div id="listeClasses"></div>
+      <button class="pleine-largeur" onclick="ouvrirStats()">📊 Statistiques de saisie par enseignant</button>
       <button class="pleine-largeur" onclick="ouvrirRapport()">📋 Rapport des saisies (retardataires)</button>
       <button class="secondaire pleine-largeur" onclick="deconnecter()">Se déconnecter</button>
       <div id="statutDashboard" class="statut"></div>
@@ -200,6 +210,28 @@
         <tbody id="corpsTableauRapport"></tbody>
       </table>
       <button class="secondaire pleine-largeur" style="display:none;" id="boutonPdfRapport" onclick="window.print()">🖨️ Télécharger en PDF</button>
+    </div>
+
+    <!-- ÉCRAN STATISTIQUES DE SAISIE -->
+    <div id="ecranStats">
+      <span class="lien-retour" onclick="retourDashboard()">← Retour au tableau de bord</span>
+      <div id="enteteImpressionStats">
+        <h1>Statistiques de saisie des notes — ENIEGB Ebolowa</h1>
+        <p id="detailImpressionStats"></p>
+        <p>Généré le <span id="dateImpressionStats"></span></p>
+      </div>
+      <div style="font-size:16px;font-weight:600;margin-bottom:6px;">📊 Statistiques de saisie par enseignant</div>
+      <div id="periodeStats" style="font-size:12.5px;color:#555;margin-bottom:8px;"></div>
+      <div id="statutStats" class="statut"></div>
+      <div id="resumeStats" style="font-size:13px;font-weight:600;margin:8px 0;"></div>
+      <table id="tableauStats" style="display:none;">
+        <thead><tr>
+          <th>Enseignant</th><th class="centre">Saisies</th><th class="centre">NC</th><th class="centre">Restantes</th><th>Avancement</th>
+        </tr></thead>
+        <tbody id="corpsTableauStats"></tbody>
+      </table>
+      <button class="secondaire pleine-largeur" onclick="ouvrirStats()">🔄 Actualiser</button>
+      <button class="secondaire pleine-largeur" style="display:none;" id="boutonPdfStats" onclick="window.print()">🖨️ Télécharger en PDF</button>
     </div>
 
     <!-- ÉCRAN DÉTAIL CLASSE -->
@@ -255,7 +287,7 @@ let classesEtab = [];
 let classeCourante = null;
 
 function afficherEcran(id){
-  ['ecranConnexion','ecranDashboard','ecranDetailClasse','ecranRapport'].forEach(e => {
+  ['ecranConnexion','ecranDashboard','ecranDetailClasse','ecranRapport','ecranStats'].forEach(e => {
     document.getElementById(e).classList.remove('visible');
   });
   document.getElementById(id).classList.add('visible');
@@ -788,6 +820,93 @@ async function genererRapportSaisies(){
   } catch (e) {
     statutEl.textContent = "❌ Erreur : " + e.message;
     statutEl.className = "statut err";
+  }
+}
+
+// ===== STATISTIQUES DE SAISIE PAR ENSEIGNANT (période et évaluations ouvertes) =====
+async function lireTout(chemin){
+  const out = []; const pas = 1000;
+  for (let d = 0; ; d += pas){
+    const lot = await appelSupabase(chemin, { headers: { "Range-Unit":"items", "Range": `${d}-${d+pas-1}` } });
+    if (!lot || !lot.length) break;
+    out.push(...lot);
+    if (lot.length < pas) break;
+  }
+  return out;
+}
+
+async function ouvrirStats(){
+  afficherEcran('ecranStats');
+  const statutEl = document.getElementById('statutStats');
+  statutEl.textContent = "Calcul en cours..."; statutEl.className = "statut";
+  document.getElementById('tableauStats').style.display = 'none';
+  document.getElementById('boutonPdfStats').style.display = 'none';
+  try {
+    const etabs = await appelSupabase(`/rest/v1/etablissement?select=periode_active_id,evaluation_active,evaluation_active_2,periode:periode_active_id(libelle,annee_scolaire)`);
+    const et = etabs[0];
+    const evals = [et.evaluation_active, et.evaluation_active_2].filter(x => x != null);
+    if (!et.periode_active_id || !evals.length) { statutEl.textContent = "⚠️ Aucune période ou évaluation ouverte."; statutEl.className = "statut err"; return; }
+
+    const [affs, eleves, notes] = await Promise.all([
+      lireTout(`/rest/v1/affectation_enseignant?select=enseignant_id,classe_id,discipline_id,utilisateur:enseignant_id(nom_complet)&order=id.asc`),
+      lireTout(`/rest/v1/eleve?select=id,classe_id&order=id.asc`),
+      lireTout(`/rest/v1/note?select=id,enseignant_id,discipline_id,eleve_id,numero_evaluation,non_classe&periode_id=eq.${et.periode_active_id}&numero_evaluation=in.(${evals.join(',')})&order=id.asc`)
+    ]);
+
+    const classeDeEleve = {}; const nbEleves = {};
+    eleves.forEach(e => { classeDeEleve[e.id] = e.classe_id; nbEleves[e.classe_id] = (nbEleves[e.classe_id]||0) + 1; });
+
+    // saisi par (enseignant, classe, discipline, évaluation)
+    const saisi = {}, nc = {};
+    notes.forEach(n => {
+      const k = `${n.enseignant_id}|${classeDeEleve[n.eleve_id]}|${n.discipline_id}|${n.numero_evaluation}`;
+      saisi[k] = (saisi[k]||0) + 1;
+      if (n.non_classe) nc[k] = (nc[k]||0) + 1;
+    });
+
+    const parEns = {};
+    affs.forEach(a => {
+      const nom = a.utilisateur?.nom_complet || ('#' + a.enseignant_id);
+      const r = parEns[a.enseignant_id] || (parEns[a.enseignant_id] = { nom, att:0, sai:0, nc:0 });
+      evals.forEach(ev => {
+        const k = `${a.enseignant_id}|${a.classe_id}|${a.discipline_id}|${ev}`;
+        r.att += nbEleves[a.classe_id] || 0;
+        r.sai += saisi[k] || 0;
+        r.nc  += nc[k] || 0;
+      });
+    });
+
+    const lignes = Object.values(parEns).map(r => ({ ...r, pc: r.att ? Math.round(100*r.sai/r.att) : 0 }))
+      .sort((a,b) => a.pc - b.pc || a.nom.localeCompare(b.nom));
+    const totAtt = lignes.reduce((s,r)=>s+r.att,0), totSai = lignes.reduce((s,r)=>s+r.sai,0);
+    const pcGlobal = totAtt ? Math.round(100*totSai/totAtt) : 0;
+    const termines = lignes.filter(r => r.pc >= 100).length;
+    const aucune = lignes.filter(r => r.sai === 0).length;
+
+    document.getElementById('periodeStats').textContent =
+      `${et.periode?.libelle || ''} (${et.periode?.annee_scolaire || ''}) — Évaluation ${evals.join(' et ')}`;
+    document.getElementById('resumeStats').innerHTML =
+      `Avancement global : ${pcGlobal} % (${totSai} / ${totAtt} notes)<br>` +
+      `<span style="font-weight:400;">${termines} enseignant(s) ont terminé · ${aucune} n'ont encore rien saisi · ${lignes.length} au total</span>`;
+    const couleur = p => p < 30 ? 'rouge' : (p < 70 ? 'orange' : 'vert');
+    document.getElementById('corpsTableauStats').innerHTML = lignes.map(r => `
+      <tr>
+        <td>${r.nom}</td>
+        <td class="centre">${r.sai} / ${r.att}</td>
+        <td class="centre">${r.nc}</td>
+        <td class="centre">${r.att - r.sai}</td>
+        <td><div style="display:flex;align-items:center;gap:6px;">
+          <div class="barre" style="flex:1;"><div class="bg-${couleur(r.pc)}" style="width:${Math.min(r.pc,100)}%"></div></div>
+          <span class="pc-${couleur(r.pc)}">${r.pc} %</span></div></td>
+      </tr>`).join('');
+    document.getElementById('tableauStats').style.display = 'table';
+    document.getElementById('boutonPdfStats').style.display = 'block';
+    document.getElementById('detailImpressionStats').textContent =
+      `${et.periode?.libelle || ''} (${et.periode?.annee_scolaire || ''}) — Évaluation ${evals.join(' et ')} — Avancement global ${pcGlobal} %`;
+    document.getElementById('dateImpressionStats').textContent = new Date().toLocaleDateString('fr-FR', { year:'numeric', month:'long', day:'numeric' });
+    statutEl.textContent = "";
+  } catch (e) {
+    statutEl.textContent = "❌ Erreur : " + e.message; statutEl.className = "statut err";
   }
 }
 </script>
