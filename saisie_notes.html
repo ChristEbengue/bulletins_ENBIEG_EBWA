@@ -416,7 +416,7 @@ async function chargerEleves(){
     );
 
     const notes = await appelSupabase(
-      `/rest/v1/note?select=*&discipline_id=eq.${affectationCourante.discipline_id}&periode_id=eq.${periodeId}&numero_evaluation=eq.${numeroEvaluation}&eleve_id=in.(${eleves.map(e=>e.id).join(',') || 0})`
+      `/rest/v1/note?select=*&enseignant_id=eq.${monProfil.id}&discipline_id=eq.${affectationCourante.discipline_id}&periode_id=eq.${periodeId}&numero_evaluation=eq.${numeroEvaluation}&eleve_id=in.(${eleves.map(e=>e.id).join(',') || 0})`
     );
     notesExistantes = {};
     notes.forEach(n => { notesExistantes[n.eleve_id] = n; });
@@ -557,7 +557,7 @@ async function enregistrerNote(eleveId){
   try {
     const existante = notesExistantes[eleveId];
     if (existante) {
-      await appelSupabase(`/rest/v1/note?id=eq.${existante.id}`, {
+      await appelSupabase(`/rest/v1/note?id=eq.${existante.id}&enseignant_id=eq.${monProfil.id}`, {
         method: "PATCH",
         body: JSON.stringify({
           note_sur_20: nc ? null : parseFloat(valeur),

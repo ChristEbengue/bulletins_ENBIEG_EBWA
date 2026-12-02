@@ -270,9 +270,13 @@ async function chargerDonneesClasse(classeId, periodeId){
   // Moyenne par élève et par discipline (moyenne des notes du trimestre choisi, ou de l'année entière en mode annuel)
   function moyenneEleveDiscipline(eleveId, disciplineId){
     // Les notes « non classé » (note vide) sont ignorées : la note du trimestre est celle de l'autre évaluation
+    // Matière à 2 enseignants : note d'une évaluation = moyenne des enseignants ; note du trimestre = moyenne des évaluations
     const notesConcernees = notes.filter(n => n.eleve_id === eleveId && n.discipline_id === disciplineId && n.note_sur_20 != null);
     if (notesConcernees.length === 0) return null;
-    return notesConcernees.reduce((s,n)=>s+parseFloat(n.note_sur_20),0) / notesConcernees.length;
+    const parEvaluation = {};
+    notesConcernees.forEach(n => { (parEvaluation[n.numero_evaluation] = parEvaluation[n.numero_evaluation] || []).push(parseFloat(n.note_sur_20)); });
+    const moyennesEval = Object.values(parEvaluation).map(v => v.reduce((a,b)=>a+b,0) / v.length);
+    return moyennesEval.reduce((a,b)=>a+b,0) / moyennesEval.length;
   }
 
   // Min/Max par discipline sur toute la classe
